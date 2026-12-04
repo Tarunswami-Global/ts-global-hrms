@@ -473,11 +473,57 @@ def _generate_reportlab_salary_pdf(data):
 # 2. APPOINTMENT LETTER (EXACT TEMPLATE INJECTION ENGINE)
 # ==============================================================
 
+def _set_appt_runs(p, segments, font_size=9.0, align=None, space_before=0, space_after=1.5, line_spacing=1.03, underline=False):
+    """Replaces text runs in a paragraph while preserving paragraph properties (like numbering/borders)."""
+    p_el = p._p
+    for child in list(p_el):
+        tag = child.tag.split('}')[-1]
+        if tag in ('r', 'proofErr', 'bookmarkStart', 'bookmarkEnd'):
+            p_el.remove(child)
+    if align is not None:
+        p.alignment = align
+    p.paragraph_format.space_before = Pt(space_before)
+    p.paragraph_format.space_after = Pt(space_after)
+    p.paragraph_format.line_spacing = line_spacing
+    for txt, is_bold in segments:
+        r = p.add_run(str(txt))
+        r.font.name = 'Aptos Narrow'
+        r.font.size = Pt(font_size)
+        r.bold = bool(is_bold)
+        if underline:
+            r.underline = True
+
+
+def _clear_table_borders(table):
+    """Applies zero borders and compact cell margins to a python-docx table."""
+    tblPr = table._tbl.tblPr
+    borders = parse_xml(
+        '<w:tblBorders xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>'
+        '</w:tblBorders>'
+    )
+    tblPr.append(borders)
+    cell_mar = parse_xml(
+        '<w:tblCellMar xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:top w:w="25" w:type="dxa"/>'
+        '<w:left w:w="0" w:type="dxa"/>'
+        '<w:bottom w:w="25" w:type="dxa"/>'
+        '<w:right w:w="0" w:type="dxa"/>'
+        '</w:tblCellMar>'
+    )
+    tblPr.append(cell_mar)
+
+
 def generate_appointment_docx(data, with_letterhead=True):
     """
     Populates official '6. Fomat-Mail merge Appointment Letter Draft.docx'
-    with exact 1-page A4 geometry, multi-company support (Aaikrupa/Ashapura/Custom),
-    dynamic site deployment, and 60-day notice clause.
+    with exact 1-page A4 geometry, footer-safe margins, crisp bolding on all filled fields,
+    aligned acceptance table, and multi-company support (Aaikrupa/Ashapura/Custom).
     """
     template_path = os.path.join(TEMPLATES_DIR, "6. Fomat-Mail merge Appointment Letter Draft.docx")
     if not os.path.exists(template_path):
@@ -487,83 +533,319 @@ def generate_appointment_docx(data, with_letterhead=True):
     sec = doc.sections[0]
     sec.page_width = Inches(8.27)
     sec.page_height = Inches(11.69)
-    sec.left_margin = Inches(0.50)
-    sec.right_margin = Inches(0.50)
-    sec.bottom_margin = Inches(0.20)
+    sec.left_margin = Inches(0.55)
+    sec.right_margin = Inches(0.55)
+    sec.header_distance = Inches(0.30)
+    sec.footer_distance = Inches(0.30)
 
     # Multi-Company Details
     comp_name = str(data.get('company_name', data.get('establishment_name', 'AAIKRUPA INFRATECH PVT. LTD.'))).strip()
+    comp_addr = str(data.get('company_address', 'Shop No. 18, Ashok Vatika, Dhrab Road, Mundra, Kutch, Gujarat - 370421')).strip()
+    sig_name = str(data.get('signatory_name', '')).strip()
+    sig_title = str(data.get('signatory_title', 'Authorized Signatory')).strip()
     is_aaikrupa = "AAIKRUPA" in comp_name.upper()
 
+    # Remove the 4 leading empty spacer paragraphs so top_margin controls exact clearance
+    for _ in range(4):
+        if doc.paragraphs and not doc.paragraphs[0].text.strip() and not doc.paragraphs[0]._p.xpath('.//w:drawing'):
+            p0 = doc.paragraphs[0]._p
+            p0.getparent().remove(p0)
+
     if with_letterhead:
-        sec.top_margin = Inches(0.40)
-        # If not Aaikrupa, remove Aaikrupa pre-embedded banner
-        if not is_aaikrupa:
+        if is_aaikrupa:
+            # Header banner ends at ~1.60" from top; footer bar starts at ~1.11" from bottom
+            sec.top_margin = Inches(1.64)
+            sec.bottom_margin = Inches(1.18)
+            # Align full-page letterhead artwork cleanly at (0, 0) for exact A4 fit (no top clip / bottom white strip)
+            wp_ns = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+            for anchor in sec.header._element.iter(f'{{{wp_ns}}}anchor'):
+                pos_v = anchor.find(f'{{{wp_ns}}}positionV')
+                if pos_v is not None:
+                    off = pos_v.find(f'{{{wp_ns}}}posOffset')
+                    if off is not None:
+                        off.text = '0'
+                ext = anchor.find(f'{{{wp_ns}}}extent')
+                if ext is not None:
+                    ext.set('cx', '7562088')
+                    ext.set('cy', '10689336')
+                for a_ext in anchor.iter(f'{{{a_ns}}}ext'):
+                    if a_ext.get('cx') and a_ext.get('cy'):
+                        a_ext.set('cx', '7562088')
+                        a_ext.set('cy', '10689336')
+        else:
+            # Non-Aaikrupa digital letterhead: clear Aaikrupa banner and add clean corporate header & footer
+            sec.top_margin = Inches(1.05)
+            sec.bottom_margin = Inches(0.85)
             for p in sec.header.paragraphs:
                 p.text = ''
                 for d in p._p.xpath('.//w:drawing'):
                     d.getparent().remove(d)
+            hp = sec.header.paragraphs[0]
+            hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            hp.paragraph_format.space_before = Pt(0)
+            hp.paragraph_format.space_after = Pt(2)
+            hr1 = hp.add_run(comp_name.upper())
+            hr1.font.name = 'Aptos Narrow'
+            hr1.font.size = Pt(13)
+            hr1.bold = True
+            hr1.font.color.rgb = RGBColor(0x1E, 0x3A, 0x8A)
+            hp2 = sec.header.add_paragraph()
+            hp2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            hp2.paragraph_format.space_before = Pt(0)
+            hp2.paragraph_format.space_after = Pt(4)
+            hr2 = hp2.add_run(comp_addr)
+            hr2.font.name = 'Aptos Narrow'
+            hr2.font.size = Pt(8.5)
+            hr2.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
+            hp2._p.get_or_add_pPr().append(parse_xml(
+                '<w:pBdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:bottom w:val="single" w:sz="12" w:space="4" w:color="2563EB"/>'
+                '</w:pBdr>'
+            ))
+            for fp in sec.footer.paragraphs:
+                fp.text = ''
+            fp = sec.footer.paragraphs[0]
+            fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            fp.paragraph_format.space_before = Pt(4)
+            fp.paragraph_format.space_after = Pt(0)
+            fp._p.get_or_add_pPr().append(parse_xml(
+                '<w:pBdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                '<w:top w:val="single" w:sz="6" w:space="4" w:color="CBD5E1"/>'
+                '</w:pBdr>'
+            ))
+            fr = fp.add_run(f"{comp_name}  |  {comp_addr}")
+            fr.font.name = 'Aptos Narrow'
+            fr.font.size = Pt(8)
+            fr.font.color.rgb = RGBColor(0x64, 0x74, 0x8B)
     else:
-        # Pre-printed stationery mode: clear header artwork and leave 1.80" top margin
-        sec.top_margin = Inches(1.80)
+        # Pre-printed physical letterhead stationery mode: clear header artwork and leave safe top & bottom margins
+        sec.top_margin = Inches(1.68)
+        sec.bottom_margin = Inches(1.18)
         for p in sec.header.paragraphs:
             p.text = ''
             for d in p._p.xpath('.//w:drawing'):
                 d.getparent().remove(d)
-        for i in range(min(4, len(doc.paragraphs))):
-            doc.paragraphs[i].text = ''
-            doc.paragraphs[i].paragraph_format.space_before = Pt(0)
-            doc.paragraphs[i].paragraph_format.space_after = Pt(0)
-            doc.paragraphs[i].paragraph_format.line_spacing = Pt(0)
+        for p in sec.footer.paragraphs:
+            p.text = ''
+            for d in p._p.xpath('.//w:drawing'):
+                d.getparent().remove(d)
 
-    c_name = str(data.get('candidate_name', 'Mr. Candidate')).upper()
-    c_code = str(data.get('emp_code', data.get('emp_id', '8300013436')))
-    desig = str(data.get('designation', 'FITTER')).upper()
-    doj = str(data.get('doj', datetime.today().strftime('%d/%m/%Y')))
+    c_name = str(data.get('candidate_name', 'Mr. Candidate')).strip().upper()
+    c_code = str(data.get('emp_code', data.get('emp_id', '8300013436'))).strip()
+    desig = str(data.get('designation', 'FITTER')).strip().upper()
+    doj = str(data.get('doj', datetime.today().strftime('%d/%m/%Y'))).strip()
     try:
         sal = float(data.get('monthly_salary', 30000))
     except (ValueError, TypeError):
         sal = 30000.0
     site_name = str(data.get('site', 'Mundra Petrochem Limited')).strip()
-    notice_days = str(data.get('notice_days', '60'))
-    letter_date = str(data.get('date', datetime.today().strftime('%d/%m/%Y')))
+    notice_days = str(data.get('notice_days', '60')).strip()
+    letter_date = str(data.get('date', datetime.today().strftime('%d/%m/%Y'))).strip()
 
+    # Extract Aaikrupa stamp & signature drawings before rewriting signatory paragraphs
+    stamp_run_xml = None
+    sig_run_xml = None
     for p in doc.paragraphs:
-        if 'Date: 29/04/2026' in p.text or ('Date:' in p.text and len(p.text) < 25):
-            p.text = f'Date: {letter_date}'
-        elif 'NAVEEN KUMAR MISHRA' in p.text and 'Mr.' in p.text:
-            p.text = f'To,\nMr. {c_name}\nEmployee Code: {c_code}'
-        elif 'We are pleased to appoint you as' in p.text:
-            p.text = f'We are pleased to appoint you as {desig} with {comp_name} with effect from {doj}.'
-        elif 'Your employment is project-based' in p.text:
-            p.text = f'Your employment is project-based and shall remain valid until completion of assigned project/site at {site_name} or otherwise terminated by the Company as per its requirements and policies.'
-        elif 'Compensation Your Gross Monthly Salary' in p.text:
-            p.text = f'Compensation Your Gross Monthly Salary shall be ₹ {sal:,.0f} per month.'
-        elif 'Either party may terminate this employment' in p.text:
-            p.text = f"Either party may terminate this employment by giving {notice_days} days' prior written notice. The Company reserves the right to terminate employment immediately in cases of serious misconduct or violation of Company policies."
-        elif 'We welcome you to' in p.text:
-            p.text = f'We welcome you to {comp_name} and wish you a successful association with the Company.'
-        elif 'For Aai Krupa Infratech Pvt. Ltd.' in p.text or ('For ' in p.text and 'Infratech' in p.text):
-            p.text = f'For {comp_name}'
-        elif 'hereby confirm that I have read, understood, and accepted' in p.text:
-            p.text = f"I, {c_name}, hereby confirm that I have read, understood, and accepted the terms and conditions mentioned in this Appointment Letter and agree to abide by the Company's rules, policies, safety requirements, and code of conduct."
-        elif 'Employee Name:' in p.text and 'Designation:' in p.text:
-            p.text = f'Employee Name: {c_name}\t\t\t\tDesignation: {desig}'
+        for r_el in p._p.xpath('./w:r[w:drawing]'):
+            xml_str = r_el.xml
+            if 'rId8' in xml_str and stamp_run_xml is None:
+                stamp_run_xml = xml_str
+            elif 'rId9' in xml_str and sig_run_xml is None:
+                sig_run_xml = xml_str
 
-    # Strip trailing blank paragraphs to guarantee 1-page fit
-    while len(doc.paragraphs) > 0 and not doc.paragraphs[-1].text.strip():
-        p = doc.paragraphs[-1]
-        p._p.getparent().remove(p._p)
+    p_for_obj = None
+    p_above_for_obj = None
+    p_accept_start_obj = None
 
+    for idx, p in enumerate(doc.paragraphs):
+        txt = p.text
+        if txt.strip() == 'APPOINTMENT LETTER':
+            _set_appt_runs(p, [('APPOINTMENT LETTER', True)], font_size=10.5, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=0, space_after=1.5, line_spacing=1.02, underline=True)
+        elif 'Date: 29/04/2026' in txt or ('Date:' in txt and len(txt.strip()) < 25):
+            _set_appt_runs(p, [('Date: ', True), (letter_date, True)], font_size=9.5, align=WD_ALIGN_PARAGRAPH.RIGHT, space_before=0, space_after=1.5, line_spacing=1.02)
+        elif 'NAVEEN KUMAR MISHRA' in txt and 'Mr.' in txt:
+            _set_appt_runs(
+                p,
+                [('To,\n', True), (f'Mr. {c_name}\n', True), ('Employee Code: ', False), (c_code, True)],
+                font_size=9.5, align=WD_ALIGN_PARAGRAPH.LEFT, space_before=0, space_after=2, line_spacing=1.06
+            )
+        elif 'Subject:' in txt:
+            _set_appt_runs(p, [('Subject: Appointment Letter', True)], font_size=9.5, align=WD_ALIGN_PARAGRAPH.LEFT, space_before=1, space_after=2.5, line_spacing=1.03)
+        elif 'Dear Sir' in txt:
+            _set_appt_runs(p, [('Dear Sir,', False)], font_size=9.0, align=WD_ALIGN_PARAGRAPH.LEFT, space_before=1.5, space_after=2.5, line_spacing=1.02)
+        elif 'We are pleased to appoint you as' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('We are pleased to appoint you as ', False),
+                    (desig, True),
+                    (' with ', False),
+                    (comp_name, True),
+                    (' with effect from ', False),
+                    (doj, True),
+                    ('.', False),
+                ],
+                font_size=9.0, space_before=0, space_after=1.5, line_spacing=1.02
+            )
+        elif 'Your employment is project-based' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('Your employment is project-based and shall remain valid until the completion of the assigned project/site at ', False),
+                    (site_name, True),
+                    (' or otherwise terminated by the Company as per its requirements and policies.', False),
+                ],
+                font_size=9.0, space_before=0, space_after=1.5, line_spacing=1.02
+            )
+        elif 'Compensation Your Gross Monthly Salary' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('Compensation: ', True),
+                    ('Your Gross Monthly Salary shall be ', False),
+                    (f'₹ {sal:,.0f}', True),
+                    (' per month.', False),
+                ],
+                font_size=9.0, space_before=0, space_after=1.5, line_spacing=1.02
+            )
+        elif 'Applicable statutory deductions' in txt:
+            _set_appt_runs(p, [(txt.strip(), False)], font_size=9.0, space_before=0, space_after=2.5, line_spacing=1.02)
+        elif 'Terms & Conditions' in txt:
+            _set_appt_runs(p, [('Terms & Conditions', True)], font_size=9.5, space_before=1, space_after=1.5, line_spacing=1.03, underline=True)
+        elif 'Either party may terminate this employment' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('Either party may terminate this employment by giving ', False),
+                    (f"{notice_days} days'", True),
+                    (' prior written notice. The Company reserves the right to terminate employment immediately in cases of serious misconduct or violation of Company policies.', False),
+                ],
+                font_size=8.8, space_before=0, space_after=1.2, line_spacing=1.01
+            )
+        elif p._p.pPr is not None and p._p.pPr.find('{http://schemas.openxmlformats.org/wordprocessingml/2006/main}numPr') is not None:
+            _set_appt_runs(p, [(txt.strip(), False)], font_size=8.8, space_before=0, space_after=1.2, line_spacing=1.01)
+        elif 'Kindly sign and return' in txt:
+            _set_appt_runs(p, [(txt.strip(), False)], font_size=9.0, space_before=2, space_after=1.5, line_spacing=1.02)
+        elif 'We welcome you to' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('We welcome you to ', False),
+                    (comp_name, True),
+                    (' and wish you a successful association with the Company.', False),
+                ],
+                font_size=9.0, space_before=0, space_after=3, line_spacing=1.02
+            )
+        elif 'For Aai Krupa Infratech Pvt. Ltd.' in txt or ('For ' in txt and 'Infratech' in txt):
+            p_for_obj = p
+            if idx > 0:
+                p_above_for_obj = doc.paragraphs[idx - 1]
+        elif 'Authorized Signatory' in txt:
+            if is_aaikrupa:
+                _set_appt_runs(p, [('Authorized Signatory', True)], font_size=9.0, space_before=2, space_after=2, line_spacing=1.02)
+            else:
+                segs = [(f'{sig_name}\n', True), (sig_title or 'Authorized Signatory', True)] if sig_name else [('Authorized Signatory', True)]
+                _set_appt_runs(p, segs, font_size=9.0, space_before=2, space_after=2, line_spacing=1.05)
+        elif 'EMPLOYEE ACCEPTANCE' in txt:
+            _set_appt_runs(p, [('EMPLOYEE ACCEPTANCE', True)], font_size=9.5, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=1, space_after=2, line_spacing=1.02)
+        elif 'hereby confirm that I have read, understood, and accepted' in txt:
+            _set_appt_runs(
+                p,
+                [
+                    ('I, ', False),
+                    (c_name, True),
+                    (", hereby confirm that I have read, understood, and accepted the terms and conditions mentioned in this Appointment Letter and agree to abide by the Company's rules, policies, safety requirements, and code of conduct.", False),
+                ],
+                font_size=8.8, space_before=0, space_after=2.5, line_spacing=1.02
+            )
+        elif 'Employee Name:' in txt and 'Designation:' in txt and p_accept_start_obj is None:
+            p_accept_start_obj = p
+
+    # Format Signatory Block cleanly: Put "For {comp_name}" ABOVE stamp & signature so nothing overlaps text
+    if p_for_obj is not None and p_above_for_obj is not None:
+        _set_appt_runs(p_above_for_obj, [(f'For {comp_name}', True)], font_size=9.5, space_before=2, space_after=1, line_spacing=1.02)
+        _set_appt_runs(p_for_obj, [], font_size=9.0, space_before=0, space_after=0, line_spacing=Pt(9))
+
+        if is_aaikrupa:
+            wp_ns = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+            a_ns = "http://schemas.openxmlformats.org/drawingml/2006/main"
+            for r_xml, cx_val, cy_val, h_off, v_off in [
+                (stamp_run_xml, '640000', '618000', '80000', '0'),
+                (sig_run_xml, '1240000', '610000', '820000', '20000'),
+            ]:
+                if r_xml:
+                    r_el = parse_xml(r_xml)
+                    anchor = r_el.find(f'.//{{{wp_ns}}}anchor')
+                    if anchor is not None:
+                        pos_h = anchor.find(f'{{{wp_ns}}}positionH')
+                        if pos_h is not None and pos_h.find(f'{{{wp_ns}}}posOffset') is not None:
+                            pos_h.find(f'{{{wp_ns}}}posOffset').text = h_off
+                        pos_v = anchor.find(f'{{{wp_ns}}}positionV')
+                        if pos_v is not None and pos_v.find(f'{{{wp_ns}}}posOffset') is not None:
+                            pos_v.find(f'{{{wp_ns}}}posOffset').text = v_off
+                        ext = anchor.find(f'{{{wp_ns}}}extent')
+                        if ext is not None:
+                            ext.set('cx', cx_val)
+                            ext.set('cy', cy_val)
+                        for a_ext in anchor.iter(f'{{{a_ns}}}ext'):
+                            if a_ext.get('cx') and a_ext.get('cy'):
+                                a_ext.set('cx', cx_val)
+                                a_ext.set('cy', cy_val)
+                    p_for_obj._p.append(r_el)
+
+        # Compact empty spacer lines between "For ..." and "Authorized Signatory"
+        cur_p_idx = [x._p for x in doc.paragraphs].index(p_for_obj._p)
+        spacer_ps = []
+        for k in range(cur_p_idx + 1, len(doc.paragraphs)):
+            pk = doc.paragraphs[k]
+            if 'Authorized Signatory' in pk.text:
+                break
+            spacer_ps.append(pk)
+        for extra_p in spacer_ps[3:]:
+            extra_p._p.getparent().remove(extra_p._p)
+        for sp_p in spacer_ps[:3]:
+            _set_appt_runs(sp_p, [('', False)], font_size=12.0, space_before=0, space_after=0, line_spacing=1.0)
+
+    # Compact the horizontal divider rule paragraph just before EMPLOYEE ACCEPTANCE
     for p in doc.paragraphs:
-        if p.text.strip():
-            p.paragraph_format.space_before = Pt(0)
+        if p._p.xpath('.//w:pict'):
+            p.paragraph_format.space_before = Pt(1.5)
             p.paragraph_format.space_after = Pt(1.5)
-            p.paragraph_format.line_spacing = 1.02
+            p.paragraph_format.line_spacing = 1.0
             for r in p.runs:
-                r.font.name = 'Aptos Narrow'
-                if r.font.size is None or r.font.size.pt > 9.5:
-                    r.font.size = Pt(9.0)
+                r.font.size = Pt(3)
+
+    # Replace Acceptance Name/Designation/Signature/Date/Place lines with a crisp 2-column aligned table
+    if p_accept_start_obj is not None:
+        acc_start_idx = [x._p for x in doc.paragraphs].index(p_accept_start_obj._p)
+        for rem_p in list(doc.paragraphs[acc_start_idx:]):
+            rem_p._p.getparent().remove(rem_p._p)
+
+        acc_tbl = doc.add_table(rows=3, cols=2)
+        acc_tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
+        acc_tbl.autofit = False
+        _clear_table_borders(acc_tbl)
+        col_widths = [Inches(4.35), Inches(2.82)]
+
+        cell_specs = [
+            (0, 0, [('Employee Name: ', False), (c_name, True)], WD_ALIGN_PARAGRAPH.LEFT),
+            (0, 1, [('Designation: ', False), (desig, True)], WD_ALIGN_PARAGRAPH.LEFT),
+            (1, 0, [('Signature/Thumb Impression: ______________________', False)], WD_ALIGN_PARAGRAPH.LEFT),
+            (1, 1, [('Date: ______________________', False)], WD_ALIGN_PARAGRAPH.LEFT),
+            (2, 0, [('Place: ______________________', False)], WD_ALIGN_PARAGRAPH.LEFT),
+            (2, 1, [('', False)], WD_ALIGN_PARAGRAPH.LEFT),
+        ]
+        for r_i, c_i, segs, al in cell_specs:
+            cell = acc_tbl.rows[r_i].cells[c_i]
+            cell.width = col_widths[c_i]
+            cell.vertical_alignment = WD_ALIGN_VERTICAL.TOP
+            cp = cell.paragraphs[0]
+            _set_appt_runs(cp, segs, font_size=9.0, align=al, space_before=0.5, space_after=1.0, line_spacing=1.02)
+    else:
+        while len(doc.paragraphs) > 0 and not doc.paragraphs[-1].text.strip():
+            p = doc.paragraphs[-1]
+            p._p.getparent().remove(p._p)
 
     buf = io.BytesIO()
     doc.save(buf)
@@ -584,68 +866,98 @@ def generate_appointment_pdf(data, with_letterhead=True):
     pdf_buf = docx_to_pdf_word_com(docx_buf)
     if pdf_buf:
         return pdf_buf
-    return _generate_reportlab_appointment_pdf(data)
+    return _generate_reportlab_appointment_pdf(data, with_letterhead=with_letterhead)
 
-def _generate_reportlab_appointment_pdf(data):
-    """Fallback ReportLab generator for Appointment Letter."""
+def _generate_reportlab_appointment_pdf(data, with_letterhead=True):
+    """Fallback ReportLab generator for Appointment Letter with 1-page A4 letterhead geometry."""
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=portrait(A4), leftMargin=12*mm, rightMargin=12*mm, topMargin=12*mm, bottomMargin=12*mm)
+    comp_name = str(data.get('company_name', data.get('establishment_name', 'AAIKRUPA INFRATECH PVT. LTD.'))).strip()
+    comp_addr = str(data.get('company_address', 'Shop No. 18, Ashok Vatika, Dhrab Road, Mundra, Kutch, Gujarat - 370421')).strip()
+    is_aaikrupa = "AAIKRUPA" in comp_name.upper()
+    lh_img = os.path.abspath(os.path.join(ASSETS_DIR, "letterhead_header_image.png"))
+
+    top_m = (42*mm if (with_letterhead and is_aaikrupa) else (44.5*mm if not with_letterhead else 28*mm))
+    bot_m = (31*mm if (with_letterhead and is_aaikrupa) or not with_letterhead else 20*mm)
+    doc = SimpleDocTemplate(buf, pagesize=portrait(A4), leftMargin=14*mm, rightMargin=14*mm, topMargin=top_m, bottomMargin=bot_m)
+
+    def _draw_bg(canvas_obj, doc_obj):
+        if with_letterhead and is_aaikrupa and os.path.exists(lh_img):
+            canvas_obj.saveState()
+            canvas_obj.drawImage(lh_img, 0, 0, width=A4[0], height=A4[1])
+            canvas_obj.restoreState()
+
     styles = getSampleStyleSheet()
-    p_style = ParagraphStyle('LetterText', parent=styles['Normal'], fontName='Helvetica', fontSize=8.5, leading=12)
-    p_bold = ParagraphStyle('LetterBold', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, leading=12)
+    p_style = ParagraphStyle('LetterText', parent=styles['Normal'], fontName='Helvetica', fontSize=8.5, leading=11.5, spaceAfter=3)
+    p_bold = ParagraphStyle('LetterBold', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, leading=12, spaceAfter=3)
     title_style = ParagraphStyle('DocTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=12, leading=14, alignment=1, textColor=colors.HexColor('#1E3A8A'))
 
     elements = []
-    comp_name = data.get('company_name', data.get('establishment_name', 'AAIKRUPA INFRATECH PVT. LTD.'))
-    comp_addr = data.get('company_address', 'Mundra-Kachchh Highway, Mundra, Gujarat - 370421')
-    elements.append(Paragraph(comp_name.upper(), title_style))
-    elements.append(Paragraph(comp_addr, ParagraphStyle('Sub', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=10, alignment=1, textColor=colors.HexColor('#64748B'))))
-    elements.append(Spacer(1, 3*mm))
-
-    meta_tbl = Table([
-        [Paragraph(f"<b>Date:</b> {data.get('date', datetime.today().strftime('%d/%m/%Y'))}", p_style),
-         Paragraph(f"<para align='right'><b>Site:</b> {data.get('site', 'Mundra Petrochem Ltd.')}</para>", p_style)]
-    ], colWidths=[90*mm, 90*mm])
-    elements.append(meta_tbl)
-    elements.append(Spacer(1, 2*mm))
+    if with_letterhead and not is_aaikrupa:
+        elements.append(Paragraph(comp_name.upper(), title_style))
+        elements.append(Paragraph(comp_addr, ParagraphStyle('Sub', parent=styles['Normal'], fontName='Helvetica', fontSize=8, leading=10, alignment=1, textColor=colors.HexColor('#64748B'))))
+        elements.append(Spacer(1, 3*mm))
 
     elements.append(Paragraph("<u><b>APPOINTMENT LETTER</b></u>", ParagraphStyle('Hdr', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10.5, leading=13, alignment=1)))
-    elements.append(Spacer(1, 2.5*mm))
+    elements.append(Paragraph(f"<para align='right'><b>Date: {data.get('date', datetime.today().strftime('%d/%m/%Y'))}</b></para>", p_style))
 
-    c_name = str(data.get('candidate_name', 'Candidate')).upper()
-    c_code = str(data.get('emp_code', data.get('emp_id', '8300013436')))
-    desig = str(data.get('designation', 'FITTER')).upper()
+    c_name = str(data.get('candidate_name', 'Candidate')).strip().upper()
+    c_code = str(data.get('emp_code', data.get('emp_id', '8300013436'))).strip()
+    desig = str(data.get('designation', 'FITTER')).strip().upper()
     try:
         sal = float(data.get('monthly_salary', 30000))
     except (ValueError, TypeError):
         sal = 30000.0
-    doj = str(data.get('doj', datetime.today().strftime('%d/%m/%Y')))
+    doj = str(data.get('doj', datetime.today().strftime('%d/%m/%Y'))).strip()
     site_name = str(data.get('site', 'Mundra Petrochem Limited')).strip()
-    notice_days = str(data.get('notice_days', '60'))
+    notice_days = str(data.get('notice_days', '60')).strip()
 
-    elements.append(Paragraph(f"<b>To,</b><br/><b>Mr. {c_name}</b><br/>Employee Code: {c_code}", p_style))
-    elements.append(Spacer(1, 2*mm))
-    elements.append(Paragraph(f"<b>Subject: Appointment Letter for '{desig}'</b>", p_bold))
+    elements.append(Paragraph(f"<b>To,</b><br/><b>Mr. {c_name}</b><br/>Employee Code: <b>{c_code}</b>", p_style))
     elements.append(Spacer(1, 1.5*mm))
+    elements.append(Paragraph("<b>Subject: Appointment Letter</b>", p_bold))
+    elements.append(Paragraph("Dear Sir,", p_style))
 
-    body = (
-        f"Dear Sir,<br/><br/>"
-        f"We are pleased to appoint you as <b>{desig}</b> with <b>{comp_name}</b> with effect from <b>{doj}</b>.<br/><br/>"
-        f"<b>1. Deployment & Tenure:</b> Your employment is project-based and shall remain valid until completion of assigned project/site at {site_name} or otherwise terminated by the Company.<br/>"
-        f"<b>2. Compensation:</b> Your Gross Monthly Salary shall be <b>₹ {sal:,.0f} /- per month</b>, subject to applicable statutory deductions (PF, Professional Tax, etc.).<br/>"
-        f"<b>3. Rules & Safety Standards:</b> You shall perform your duties diligently and strictly comply with all Company Rules, Client Safety Standards, and Site Regulations.<br/>"
-        f"<b>4. Confidentiality:</b> Salary, wages, benefits, and business information are strictly confidential and shall not be disclosed to any unauthorized person.<br/>"
-        f"<b>5. Notice Period:</b> Either party may terminate this employment by giving <b>{notice_days} days' prior written notice</b>. The Company reserves the right to terminate immediately in cases of serious misconduct.<br/>"
-        f"<b>6. Approved Attendance:</b> Attendance shall be recorded strictly through approved company punching systems."
-    )
-    elements.append(Paragraph(body, p_style))
-    elements.append(Spacer(1, 4*mm))
+    body_paras = [
+        f"We are pleased to appoint you as <b>{desig}</b> with <b>{comp_name}</b> with effect from <b>{doj}</b>.",
+        f"Your employment is project-based and shall remain valid until the completion of the assigned project/site at <b>{site_name}</b> or otherwise terminated by the Company as per its requirements and policies.",
+        f"<b>Compensation:</b> Your Gross Monthly Salary shall be <b>Rs. {sal:,.0f}</b> per month.",
+        "Applicable statutory deductions such as PF, Professional Tax, Income Tax, or any other deductions as prescribed by law shall be made wherever applicable.",
+        "<u><b>Terms & Conditions</b></u>",
+        "1. You shall perform your duties diligently and comply with all Company Rules, Client Requirements, Site Regulations, Safety Standards, and Compliance Guidelines applicable at the workplace.",
+        "2. You shall follow all instructions issued by the Company, Client Representatives, Reporting Managers, and Authorized Personnel during the course of your employment.",
+        "3. Salary, wages, benefits, business information, and other employment-related matters are strictly confidential and shall not be disclosed to any unauthorized person.",
+        "4. Any Company-issued Gate Pass, ID Card, Access Card, Uniform, Safety Equipment, Tools, Documents, or Assets shall remain the property of the Company and shall not be transferred, shared, or misused.",
+        "5. Attendance shall be recorded only through the Company's approved attendance system, and salary shall be calculated based on the approved attendance and payroll records maintained by the Company.",
+        "6. Any request relating to leave, salary advance, reimbursement, loan, final settlement, or any employee benefit shall be processed only through the Company's approved internal procedures and authorization process.",
+        "7. You shall maintain proper discipline, good conduct, and professional behaviour at all times. Any misconduct, negligence, violation of safety rules, unauthorized absence, fraud, or breach of Company policy may result in disciplinary action, including termination of employment.",
+        f"8. Either party may terminate this employment by giving <b>{notice_days} days'</b> prior written notice. The Company reserves the right to terminate employment immediately in cases of serious misconduct or violation of Company policies.",
+        "9. Upon cessation of employment, you shall return all Company property in your possession and settle all dues and obligations as required by the Company.",
+        "Kindly sign and return a copy of this letter as a token of your acceptance of the above terms and conditions.",
+        f"We welcome you to <b>{comp_name}</b> and wish you a successful association with the Company.",
+    ]
+    for bp in body_paras:
+        elements.append(Paragraph(bp, p_style))
 
-    sig_html = f"<b>For, {comp_name}</b><br/><br/><br/><b>{data.get('signatory_name', 'Tarun Swami')}</b><br/>Authorized Signatory"
-    acc_html = f"<b>EMPLOYEE ACCEPTANCE:</b><br/>I, {c_name}, accept the terms and conditions.<br/><br/>Signature: _______________ &nbsp;&nbsp; Date: ________"
-    elements.append(Table([[Paragraph(sig_html, p_style), Paragraph(acc_html, p_style)]], colWidths=[90*mm, 90*mm]))
+    elements.append(Spacer(1, 3*mm))
+    sig_label = f"<b>{data.get('signatory_name', '')}</b><br/><b>{data.get('signatory_title', 'Authorized Signatory')}</b>" if (not is_aaikrupa and data.get('signatory_name')) else "<b>Authorized Signatory</b>"
+    elements.append(Paragraph(f"<b>For {comp_name}</b><br/><br/><br/>{sig_label}", p_style))
+    elements.append(Spacer(1, 2*mm))
+    elements.append(Paragraph("<para align='center'><b>EMPLOYEE ACCEPTANCE</b></para>", p_bold))
+    elements.append(Paragraph(f"I, <b>{c_name}</b>, hereby confirm that I have read, understood, and accepted the terms and conditions mentioned in this Appointment Letter and agree to abide by the Company's rules, policies, safety requirements, and code of conduct.", p_style))
 
-    doc.build(elements)
+    acc_tbl = Table([
+        [Paragraph(f"Employee Name: <b>{c_name}</b>", p_style), Paragraph(f"Designation: <b>{desig}</b>", p_style)],
+        [Paragraph("Signature/Thumb Impression: ___________________", p_style), Paragraph("Date: ___________________", p_style)],
+        [Paragraph("Place: ___________________", p_style), Paragraph("", p_style)],
+    ], colWidths=[110*mm, 72*mm])
+    acc_tbl.setStyle(TableStyle([
+        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    elements.append(acc_tbl)
+
+    doc.build(elements, onFirstPage=_draw_bg, onLaterPages=_draw_bg)
     buf.seek(0)
     return buf
 

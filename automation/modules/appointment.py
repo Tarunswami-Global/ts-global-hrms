@@ -101,7 +101,7 @@ def render(selected_site):
 <p style="font-size: 13.5px; color: #0F172A; line-height: 1.5;">
 <b>To,</b><br/>
 <b>Mr. {candidate_name.upper()}</b><br/>
-Employee Code: {emp_code}
+Employee Code: <b>{emp_code}</b>
 </p>
 <p style="font-size: 13.5px; color: #1E3A8A; font-weight: bold;"><b>Subject: Appointment Letter</b></p>
 <p style="font-size: 13.5px; color: #0F172A;">Dear Sir,</p>
@@ -138,7 +138,7 @@ Authorized Signatory
 </td>
 <td style="text-align: right; vertical-align: top;">
 <b>EMPLOYEE ACCEPTANCE:</b><br/>
-I, {candidate_name.upper()}, accept the terms.<br/><br/>
+I, <b>{candidate_name.upper()}</b>, accept the terms.<br/><br/>
 Signature: ______________________<br/>
 Date: ______________
 </td>
@@ -192,7 +192,7 @@ Date: ______________
             # 2. PDF Without Letterhead (Pre-printed Paper)
             with sc2:
                 st.markdown("#### 📄 Pre-Printed Paper PDF")
-                st.caption("Leaves exact 1.80\" top margin for feeding physical company letterhead stationery.")
+                st.caption("Calibrated top & bottom margins (1.68\" top, 1.18\" bottom) for physical letterhead stationery.")
                 if st.button("⚙️ Generate PDF (Plain / Without LH)", key="btn_s_appt_pdf_plain", use_container_width=True):
                     with st.spinner("Rendering vector PDF for pre-printed paper..."):
                         pdf_plain_buf = generate_appointment_pdf(single_data, with_letterhead=False)
