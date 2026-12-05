@@ -1,0 +1,67 @@
+{
+  "sites": {
+    "MPL-PIPE-01": {
+      "enrolled_total": 228,
+      "transfer_in": 14,
+      "transfer_out": 8,
+      "exited": 24,
+      "today_present": 202,
+      "total_mandays": 5240,
+      "active_payroll": 210
+    },
+    "MPL-STRUC-02": {
+      "enrolled_total": 152,
+      "transfer_in": 10,
+      "transfer_out": 6,
+      "exited": 10,
+      "today_present": 139,
+      "total_mandays": 3680,
+      "active_payroll": 146
+    },
+    "LINDE-SOL-01": {
+      "enrolled_total": 102,
+      "transfer_in": 4,
+      "transfer_out": 5,
+      "exited": 6,
+      "today_present": 91,
+      "total_mandays": 2410,
+      "active_payroll": 95
+    },
+    "TATA-CGPL-01": {
+      "enrolled_total": 126,
+      "transfer_in": 6,
+      "transfer_out": 4,
+      "exited": 8,
+      "today_present": 114,
+      "total_mandays": 2980,
+      "active_payroll": 120
+    },
+    "FAB-MUNDRA-00": {
+      "enrolled_total": 92,
+      "transfer_in": 3,
+      "transfer_out": 14,
+      "exited": 1,
+      "today_present": 77,
+      "total_mandays": 2040,
+      "active_payroll": 80
+    }
+  },
+  "events": [
+    {
+      "date": "2026-12-05",
+      "icon": "\ud83d\udd0c",
+      "title": "Smart Office Sync \u2014 SYNCED",
+      "detail": "SQL: SmartOffice_SQL_DB (Pending Link) @ 05 Dec 2026, 12:39 PM"
+    }
+  ],
+  "smart_office_sync": {
+    "api_state": "SYNCED",
+    "api_endpoint": "",
+    "sql_server": "SmartOffice_SQL_DB (Pending Link)",
+    "last_api_sync": "05 Dec 2026, 12:39 PM",
+    "last_sql_update": "05 Dec 2026, 12:39 PM",
+    "last_punch_count": 623,
+    "unmapped_punches": 0,
+    "last_error": ""
+  }
+}
