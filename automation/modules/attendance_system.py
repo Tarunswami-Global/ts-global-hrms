@@ -127,7 +127,18 @@ def render(selected_site=None):
         else:
             st.caption("🔐 Service Role")
 
-    dataset = fetch_attendance_dataset(selected_month)
+    try:
+        dataset = fetch_attendance_dataset(selected_month)
+    except Exception as exc:
+        st.error(
+            "❌ Supabase connection error (401 Invalid API Key ya Network error). "
+            "Check karein ki `.streamlit/secrets.toml` / Streamlit Cloud Secrets mein `SUPABASE_SERVICE_ROLE_KEY` sahi real Secret Key (`sb_secret_...` ya `eyJ...`) ho — placeholder text nahi. "
+            "Ya `SUPABASE_SERVICE_ROLE_KEY` hata kar neeche apni email (`tarunaaikrupa@gmail.com`) se Sign In karein."
+        )
+        st.caption(f"Details: {exc}")
+        _render_supabase_auth_box()
+        return
+
     if dataset is None:
         st.warning("Unable to load Supabase dataset.")
         return
