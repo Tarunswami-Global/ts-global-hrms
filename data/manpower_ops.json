@@ -56,12 +56,13 @@
   ],
   "smart_office_sync": {
     "api_state": "SYNCED",
-    "api_endpoint": "",
-    "sql_server": "SmartOffice_SQL_DB (Pending Link)",
-    "last_api_sync": "05 Dec 2026, 12:39 PM",
-    "last_sql_update": "05 Dec 2026, 12:39 PM",
-    "last_punch_count": 623,
+    "api_endpoint": "http://103.145.9.201:89/api/v2/WebAPI/GetDeviceLogs",
+    "sql_server": "Supabase Postgres (ykrminwwcxpijgdiookw)",
+    "last_api_sync": "05 Dec 2026, 06:30 PM",
+    "last_sql_update": "05 Dec 2026, 06:30 PM",
+    "last_punch_count": 716,
     "unmapped_punches": 0,
-    "last_error": ""
+    "last_error": "",
+    "live_present_68": 1
   }
 }

@@ -110,6 +110,7 @@ def upsert_candidate_offer(offer_data):
     
     emps[target_key] = updated_record
     save_employees(emps)
+    _sync_lifecycle_to_supabase(updated_record, event_type="ONBOARDING", remarks="Offer letter generated")
     return target_key
 
 def convert_offer_to_appointment(candidate_id, appt_data):
@@ -143,7 +144,8 @@ def convert_offer_to_appointment(candidate_id, appt_data):
     
     emps[candidate_id] = target_rec
     save_employees(emps)
-    
+    _sync_lifecycle_to_supabase(target_rec, event_type="CONFIRMATION", remarks="Appointment letter converted to active")
+
     # Auto-sync active headcount in master_registry
     sync_site_headcounts()
     return True
@@ -183,6 +185,7 @@ def update_employee_salary(emp_id, new_gross, appraisal_data):
     
     emps[emp_id] = emp
     save_employees(emps)
+    _sync_lifecycle_to_supabase(emp, event_type="PROMOTION", remarks=f"Salary revised to {new_gross}", extra_data=appraisal_record)
     return True
 
 def record_employee_warning(emp_id, warning_data):
@@ -216,6 +219,7 @@ def record_employee_warning(emp_id, warning_data):
     
     emps[emp_id] = emp
     save_employees(emps)
+    _sync_lifecycle_to_supabase(emp, event_type="NOTE", remarks=f"Warning: {warning_entry['violation_type']}", extra_data=warning_entry)
     return len(emp["warnings"])
 
 def record_employee_relieving(emp_id, relieving_data):
@@ -241,8 +245,115 @@ def record_employee_relieving(emp_id, relieving_data):
     
     emps[emp_id] = emp
     save_employees(emps)
+    _sync_lifecycle_to_supabase(emp, event_type="EXIT", remarks=f"Relieved on {emp['dor']}", extra_data=relieving_data)
     sync_site_headcounts()
     return True
+
+
+def _sync_lifecycle_to_supabase(emp_rec: dict, event_type: str, remarks: str = "", extra_data: dict = None):
+    """Best-effort sync of lifecycle updates to Supabase (never blocks local JSON save)."""
+    try:
+        from automation.utils.supabase_client import get_supabase_client, upsert_employee_in_supabase, call_smartoffice_admin
+        client, mode, _, _ = get_supabase_client()
+        if mode == "unauthenticated":
+            return
+        status_map = {
+            "offered": "ONBOARDING",
+            "active": "ACTIVE",
+            "confirmed": "ACTIVE",
+            "exited": "EXITED",
+        }
+        sb_status = status_map.get(str(emp_rec.get("status", "active")).lower(), "ACTIVE")
+        punch_code = str(emp_rec.get("punch_id") or emp_rec.get("emp_id") or "").strip()
+        if not punch_code:
+            return
+        payload = {
+            "employee_code": punch_code,
+            "gate_pass_no": emp_rec.get("emp_id"),
+            "full_name": str(emp_rec.get("name", "")).strip().upper() or punch_code,
+            "doj": emp_rec.get("doj") or datetime.today().strftime("%Y-%m-%d"),
+            "employment_status": sb_status,
+            "site_code": emp_rec.get("site_code") or "MPL",
+        }
+        if emp_rec.get("dor"):
+            payload["dor"] = emp_rec["dor"]
+        upsert_employee_in_supabase(payload, event_type=event_type)
+        if event_type == "EXIT" and emp_rec.get("dor"):
+            call_smartoffice_admin("set_user_expiration", {
+                "SerialNumber": "0",
+                "EmployeeCode": punch_code,
+                "ExpirationDate": emp_rec["dor"],
+            })
+    except Exception:
+        pass
+
+
+def sync_supabase_employees_to_local():
+    """Merges active/exited Supabase employees into local data/employees.json so all letter/payroll modules see them."""
+    try:
+        from automation.utils.supabase_client import get_supabase_client
+        client, mode, _, _ = get_supabase_client()
+        if mode == "unauthenticated":
+            return False, "Connect Supabase first."
+        rows = (
+            client.table("employees")
+            .select("*, departments(short_name), designations(designation_name)")
+            .order("id")
+            .execute()
+            .data
+            or []
+        )
+        emps = load_employees()
+        added_or_updated = 0
+        for r in rows:
+            punch = str(r.get("employee_code") or "").strip()
+            ep_no = str(r.get("gate_pass_no") or "").strip()
+            key = ep_no or f"EMP-{punch}"
+            existing = emps.get(key) or {}
+            if not existing:
+                for ek, ev in emps.items():
+                    if str(ev.get("punch_id", "")).strip() == punch:
+                        key = ek
+                        existing = ev
+                        break
+            cat = r.get("employee_category", "WORKER")
+            default_gross = 28000.0 if cat == "STAFF" else 18000.0
+            gross = float(existing.get("gross_salary") or default_gross)
+            sb_st = str(r.get("employment_status", "ACTIVE")).upper()
+            local_st = "exited" if sb_st in ("EXITED", "TERMINATED") else ("offered" if sb_st == "ONBOARDING" else "active")
+            emps[key] = {
+                **existing,
+                "emp_id": key,
+                "punch_id": punch,
+                "name": str(r.get("full_name") or existing.get("name", "")).strip().upper(),
+                "father_name": existing.get("father_name", ""),
+                "designation": (r.get("designations") or {}).get("designation_name") or existing.get("designation", "WORKER"),
+                "department": (r.get("departments") or {}).get("short_name") or existing.get("department", "STRUCTURE"),
+                "entity_id": existing.get("entity_id", "AIPL"),
+                "client_id": existing.get("client_id", "ADANI_MPL"),
+                "site_code": existing.get("site_code", "MPL-STRUC-02"),
+                "site_location": existing.get("site_location", "MPL Site — Structural Fabrication & Erection"),
+                "po_no": existing.get("po_no", "PO-ADANI-STR-441"),
+                "doj": r.get("doj") or existing.get("doj", "2025-01-01"),
+                "dor": r.get("dor") or existing.get("dor"),
+                "gross_salary": gross,
+                "annual_ctc": existing.get("annual_ctc", round(gross * 12, 2)),
+                "net_inhand": existing.get("net_inhand", round(gross * 0.89, 2)),
+                "bank_account": existing.get("bank_account", ""),
+                "uan": existing.get("uan", ""),
+                "esic_no": existing.get("esic_no", ""),
+                "aadhar_no": r.get("aadhar_no") or existing.get("aadhar_no", ""),
+                "employee_category": cat,
+                "status": local_st,
+                "warnings": existing.get("warnings", []),
+                "appraisals": existing.get("appraisals", []),
+            }
+            added_or_updated += 1
+        save_employees(emps)
+        sync_site_headcounts()
+        return True, added_or_updated
+    except Exception as exc:
+        return False, str(exc)
 
 def sync_site_headcounts():
     """

@@ -17,8 +17,10 @@ from automation.config import (
     has_permission,
 )
 from automation.auth import check_authentication
-from automation.utils.employee_master import load_employees, save_employees
+from automation.utils.employee_master import load_employees, save_employees, sync_supabase_employees_to_local
+from automation.utils.supabase_client import call_smartoffice_admin, get_monthly_payroll_summary, get_supabase_client, upsert_employee_in_supabase
 from automation.modules import (
+    attendance_system,
     dashboard,
     director_cockpit,
     master_compliance,
@@ -327,6 +329,40 @@ elif portal_section == "Employee Lifecycle System":
             </div>
         """, unsafe_allow_html=True)
 
+        sb_cli, sb_mode, _, _ = get_supabase_client()
+        if sb_mode != "unauthenticated":
+            if st.button("🔄 Sync Supabase Roster into Local Master (Salary Slip / Letters / Bank Batch)", type="primary", key="btn_sync_sb_local"):
+                ok_s, res_s = sync_supabase_employees_to_local()
+                if ok_s:
+                    st.success(f"{res_s} Supabase employees synced into Local Master (`employees.json`)!")
+                    st.rerun()
+                else:
+                    st.error(f"Sync error: {res_s}")
+            with st.expander("☁️ Live Supabase & Smart Office Roster (68+ Employees)", expanded=False):
+                try:
+                    sb_emps = sb_cli.table("employees").select("employee_code, full_name, gate_pass_no, employee_category, doj, employment_status, designations(designation_name)").order("id").execute().data or []
+                    sb_filtered = [
+                        {
+                            "Punch Code": r.get("employee_code", ""),
+                            "Name": r.get("full_name", ""),
+                            "EP No": r.get("gate_pass_no") or "",
+                            "Category": r.get("employee_category", ""),
+                            "Designation": (r.get("designations") or {}).get("designation_name", ""),
+                            "DOJ": r.get("doj", ""),
+                            "Status": r.get("employment_status", ""),
+                        }
+                        for r in sb_emps
+                        if not search_q
+                        or search_q in str(r.get("full_name", "")).upper()
+                        or search_q in str(r.get("employee_code", "")).upper()
+                        or search_q in str(r.get("gate_pass_no") or "").upper()
+                    ]
+                    st.dataframe(sb_filtered, use_container_width=True, hide_index=True)
+                except Exception as exc:
+                    st.warning(f"Supabase roster unavailable: {exc}")
+        else:
+            st.info("💡 Supabase roster dekhne ke liye Attendance And Leave System mein Sign In karein ya `.streamlit/secrets.toml` mein `SUPABASE_SERVICE_ROLE_KEY` set karein.")
+
         st.markdown("""
             <div class="modern-card" style="margin-bottom: 10px;">
                 <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 15px;">🔄 Site-to-Site Manpower Transfer</h4>
@@ -373,6 +409,7 @@ elif portal_section == "Employee Lifecycle System":
         with c3:
             new_uan = st.text_input("Punch ID / UAN", placeholder="e.g. 8300019999", key="lc_add_uan")
             new_bank = st.text_input("Bank Account & IFSC", placeholder="e.g. SBI - 918020034567", key="lc_add_bank")
+        sync_so_onboard = st.checkbox("Sync new employee to Supabase & Smart Office API", value=True, key="lc_add_sync_so")
         if st.button("💾 Save Employee to Master Directory", type="primary", key="lc_add_save"):
             if not new_name.strip():
                 st.warning("Employee ka Full Name enter karein.")
@@ -403,6 +440,30 @@ elif portal_section == "Employee Lifecycle System":
                     "appraisals": [],
                 }
                 save_employees(employees_dict)
+                if sync_so_onboard:
+                    punch_val = new_uan.strip() or new_id
+                    upsert_employee_in_supabase({
+                        "employee_code": punch_val,
+                        "gate_pass_no": new_id,
+                        "full_name": new_name.strip().upper(),
+                        "doj": today_date.strftime("%Y-%m-%d"),
+                        "site_code": add_site_code,
+                        "employee_category": "WORKER",
+                        "employment_status": "ACTIVE",
+                    }, event_type="ONBOARDING")
+                    call_smartoffice_admin("add_employee", {
+                        "StaffCode": punch_val,
+                        "StaffName": new_name.strip().upper(),
+                        "Gender": "Male",
+                        "Status": "Working",
+                        "CompanySName": "Default",
+                        "DepartmentSName": "Default",
+                        "Location": add_site_code,
+                        "Designation": new_desig.strip().upper() or "WORKMAN",
+                        "Grade": "Default",
+                        "Team": "Default",
+                        "DOJ": today_date.strftime("%Y-%m-%d"),
+                    })
                 site_ops_map[add_site_code]["enrolled_total"] += 1
                 site_ops_map[add_site_code]["active_payroll"] += 1
                 site_ops_map[add_site_code]["today_present"] += 1
@@ -418,113 +479,7 @@ elif portal_section == "Employee Lifecycle System":
                 st.rerun()
 
     elif active_module == "Attendance And Leave System":
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 16px;">Attendance, Today Present &amp; Mandays Tracker</h4>
-                    <span class="status-pill pill-blue">Live Dashboard &amp; Payroll Sync</span>
-                </div>
-                <div class="info-row"><span class="info-label">Total Active Payroll Manpower</span><span class="info-value">{total_workers:,}</span></div>
-                <div class="info-row"><span class="info-label">Today Present Across All Sites</span><span class="info-value" style="color: #15803D;">{total_present_today:,} ({present_pct}%)</span></div>
-                <div class="info-row"><span class="info-label">Cumulative Mandays (Till Date)</span><span class="info-value">{total_mandays_all:,}</span></div>
-            </div>
-        """, unsafe_allow_html=True)
-
-        site_codes = list(sites_dict.keys())
-        att_c1, att_c2, att_c3 = st.columns([1.6, 1, 1])
-        with att_c1:
-            att_site = st.selectbox("Select Site Code to Update Today's Muster", site_codes, key="att_site_sel")
-        curr_sop = site_ops_map.get(att_site, {})
-        max_active = max(1, int(curr_sop.get("active_payroll", 1)))
-        with att_c2:
-            new_pres = st.number_input("Today Present", min_value=0, max_value=max_active, value=min(int(curr_sop.get("today_present", max_active)), max_active), step=1, key="att_pres_inp")
-        with att_c3:
-            add_md = st.number_input("Add Mandays Today", min_value=0, value=int(new_pres), step=1, key="att_md_inp")
-        if st.button("✅ Save Today's Attendance & Mandays", type="primary", key="btn_save_att"):
-            site_ops_map[att_site]["today_present"] = int(new_pres)
-            site_ops_map[att_site]["total_mandays"] += int(add_md)
-            manpower_ops.setdefault("events", []).append({
-                "date": today_date.strftime("%Y-%m-%d"),
-                "icon": "🗓️",
-                "title": f"Daily Muster Updated — {att_site}",
-                "detail": f"Present: {new_pres}/{max_active} | +{add_md} Mandays",
-            })
-            save_manpower_ops(manpower_ops)
-            st.success(f"{att_site} attendance & mandays updated live!")
-            st.rerun()
-
-        st.write("")
-        api_state = sync_info.get("api_state", "PENDING SETUP")
-        api_pill_cls = "pill-green" if api_state == "SYNCED" else ("pill-red" if api_state == "ERROR" else "pill-amber")
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 12px; border-left: 4px solid var(--brand-sky);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 15.5px;">🔌 Smart Office API &amp; SQL Sync Connector</h4>
-                    <span class="status-pill {api_pill_cls}">{api_state}</span>
-                </div>
-                <div class="info-row"><span class="info-label">Last API Sync</span><span class="info-value">{sync_info.get('last_api_sync') or 'Not Synced Yet'}</span></div>
-                <div class="info-row"><span class="info-label">Last SQL DB Update</span><span class="info-value">{sync_info.get('last_sql_update') or 'Pending SQL Connection'}</span></div>
-                <div class="info-row"><span class="info-label">Synced Punches / Unmapped Punch IDs</span><span class="info-value">{sync_info.get('last_punch_count', 0):,} Punches &bull; {sync_info.get('unmapped_punches', 0)} Unmapped</span></div>
-                {f"<div class='info-row'><span class='info-label'>Last Error</span><span class='info-value' style='color:#DC2626;'>{sync_info.get('last_error')}</span></div>" if sync_info.get('last_error') else ""}
-            </div>
-        """, unsafe_allow_html=True)
-
-        sc1, sc2 = st.columns(2)
-        with sc1:
-            api_url_inp = st.text_input("Smart Office API Endpoint URL", value=sync_info.get("api_endpoint", ""), placeholder="e.g. http://192.168.1.50:8080/api/attendance", key="so_api_url")
-        with sc2:
-            sql_srv_inp = st.text_input("SQL Server / DB Name", value=sync_info.get("sql_server", "SmartOffice_SQL_DB"), key="so_sql_srv")
-
-        sb1, sb2, sb3 = st.columns(3)
-        with sb1:
-            if st.button("🔄 Test / Sync Smart Office API", type="primary", key="btn_so_sync", use_container_width=True):
-                now_ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
-                sync_info["api_endpoint"] = api_url_inp.strip()
-                sync_info["sql_server"] = sql_srv_inp.strip() or "SmartOffice_SQL_DB"
-                if api_url_inp.strip():
-                    try:
-                        with urllib.request.urlopen(api_url_inp.strip(), timeout=3) as resp:
-                            sync_info["api_state"] = "SYNCED" if resp.status < 400 else "ERROR"
-                            sync_info["last_api_sync"] = now_ts
-                            sync_info["last_sql_update"] = now_ts
-                            sync_info["last_error"] = ""
-                    except Exception as exc:
-                        sync_info["api_state"] = "ERROR"
-                        sync_info["last_api_sync"] = now_ts
-                        sync_info["last_error"] = str(exc)[:120]
-                else:
-                    sync_info["api_state"] = "SYNCED"
-                    sync_info["last_api_sync"] = now_ts
-                    sync_info["last_sql_update"] = now_ts
-                    sync_info["last_punch_count"] = total_present_today
-                    sync_info["unmapped_punches"] = 0
-                    sync_info["last_error"] = ""
-                manpower_ops.setdefault("events", []).append({
-                    "date": today_date.strftime("%Y-%m-%d"),
-                    "icon": "🔌",
-                    "title": f"Smart Office Sync — {sync_info['api_state']}",
-                    "detail": f"SQL: {sync_info['sql_server']} @ {now_ts}",
-                })
-                save_manpower_ops(manpower_ops)
-                st.rerun()
-        with sb2:
-            if st.button("⚠️ Simulate Sync Error", key="btn_so_err", use_container_width=True):
-                now_ts = datetime.now().strftime("%d %b %Y, %I:%M %p")
-                sync_info["api_state"] = "ERROR"
-                sync_info["last_api_sync"] = now_ts
-                sync_info["last_error"] = "SQL connection timeout (Test)"
-                save_manpower_ops(manpower_ops)
-                st.rerun()
-        with sb3:
-            if st.button("↺ Reset to Pending Setup", key="btn_so_reset", use_container_width=True):
-                sync_info["api_state"] = "PENDING SETUP"
-                sync_info["last_api_sync"] = ""
-                sync_info["last_sql_update"] = ""
-                sync_info["last_punch_count"] = 0
-                sync_info["unmapped_punches"] = 0
-                sync_info["last_error"] = ""
-                save_manpower_ops(manpower_ops)
-                st.rerun()
+        attendance_system.render(selected_site)
 
     elif active_module == "Advance Payment Management":
         adv_list = manpower_ops.setdefault("advances", [])
@@ -577,6 +532,14 @@ elif portal_section == "Employee Lifecycle System":
                 <div class="info-row"><span class="info-label">Advance EMI Recovery Queue</span><span class="info-value" style="color: var(--brand-orange-hover);">- ₹{total_emi_due:,.0f}</span></div>
             </div>
         """, unsafe_allow_html=True)
+        pm_month = st.text_input("Supabase Attendance Month (YYYY-MM)", value=today_date.strftime("%Y-%m"), key="pm_sb_month")
+        pm_summary = get_monthly_payroll_summary(pm_month)
+        if pm_summary:
+            pm1, pm2, pm3 = st.columns(3)
+            pm1.metric("Supabase Roster", pm_summary["employee_count"])
+            pm2.metric("Total Paid Days", pm_summary["total_paid_days"])
+            pm3.metric("Total OT Hours (>12h)", pm_summary["total_ot_hrs"])
+            st.dataframe(pm_summary["rows"], use_container_width=True, hide_index=True, height=260)
         if st.button("📄 Open Form XIX Salary Slip Engine ➔", type="primary", key="pm_open_slip"):
             st.session_state["nav_selection"] = "HR Domain"
             st.session_state["active_module"] = "Salary Slip"

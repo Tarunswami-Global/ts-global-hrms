@@ -6,6 +6,7 @@ from automation.config import (
     load_manpower_ops,
 )
 from automation.utils.employee_master import load_employees
+from automation.utils.supabase_client import get_supabase_client
 
 
 def render(selected_site=None):
@@ -18,7 +19,22 @@ def render(selected_site=None):
     manpower_ops = load_manpower_ops(sites_dict)
     site_ops_map = manpower_ops.get("sites", {})
     manpower_events = manpower_ops.get("events", [])
-    sync_info = manpower_ops.get("smart_office_sync", {})
+    sync_info = dict(manpower_ops.get("smart_office_sync", {}))
+
+    # Overlay live Supabase Smart Office telemetry if authenticated
+    try:
+        sb_client, sb_mode, _, _ = get_supabase_client()
+        if sb_mode != "unauthenticated":
+            last_logs = sb_client.table("sync_logs").select("*").order("started_at", desc=True).limit(1).execute().data or []
+            if last_logs:
+                ls = last_logs[0]
+                sync_info["api_state"] = "SYNCED" if ls.get("status") == "SUCCESS" else ("ERROR" if ls.get("status") == "FAILED" else "PENDING SETUP")
+                sync_info["sql_server"] = "Supabase (ykrminwwcxpijgdiookw)"
+                sync_info["last_api_sync"] = ls.get("completed_at") or ls.get("started_at") or sync_info.get("last_api_sync")
+                sync_info["last_sql_update"] = sync_info["last_api_sync"]
+                sync_info["last_punch_count"] = int(ls.get("records_fetched") or 0)
+    except Exception:
+        pass
 
     total_enrolled_all = sum(site_ops_map.get(sc, {}).get("enrolled_total", 0) for sc in sites_dict)
     total_transfer_in_all = sum(site_ops_map.get(sc, {}).get("transfer_in", 0) for sc in sites_dict)
