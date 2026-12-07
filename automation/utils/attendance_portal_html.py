@@ -102,37 +102,65 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
   <main class="flex-1 p-4 space-y-4">
     <!-- SECTION 1: ATTENDANCE -->
     <section id="section-attendance" class="space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200 p-3.5 flex flex-wrap items-end gap-3 shadow-xs">
-        <div>
-          <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Daily Date</label>
-          <input id="filter-date" type="date" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm" />
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Category</label>
-          <select id="filter-category" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
-            <option value="ALL">All (Staff + Worker)</option>
-            <option value="STAFF">STAFF</option>
-            <option value="WORKER">WORKER</option>
-            <option value="OTHER">OTHER</option>
-          </select>
-        </div>
-        <div>
-          <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Status Filter</label>
-          <select id="filter-status" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
-            <option value="ALL">All Statuses</option>
-            <option value="ON_DUTY">ON DUTY / IN (Morning TBT)</option>
-            <option value="PRESENT">PRESENT</option>
-            <option value="LATE">LATE</option>
-            <option value="HALF_DAY">HALF DAY (&lt; 8h)</option>
-            <option value="MISSED_PUNCH">MISSED PUNCH</option>
-            <option value="ABSENT">ABSENT</option>
-            <option value="WOP">WOP (Week Off Present)</option>
-          </select>
-        </div>
-        <div class="flex-1 min-w-[200px]">
-          <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Search Name / EP No / Punch Code</label>
-          <input id="filter-search" type="text" placeholder="Type name, AMPCW..., or Aadhar..."
-            class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm" />
+      <div class="bg-white rounded-xl border border-slate-200 p-3.5 space-y-2.5 shadow-xs">
+        <div class="flex flex-wrap items-end gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Daily Date</label>
+            <input id="filter-date" type="date" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Category</label>
+            <select id="filter-category" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">All (Staff + Worker)</option>
+              <option value="STAFF">STAFF</option>
+              <option value="WORKER">WORKER</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Trade / Designation</label>
+            <select id="filter-designation" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white max-w-[180px]">
+              <option value="ALL">All Trades / Designations</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Shift</label>
+            <select id="filter-shift" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">All Shifts</option>
+              <option value="GS">GS (Day)</option>
+              <option value="NS">NS (Night)</option>
+              <option value="WO">WO (Week Off)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Status Filter</label>
+            <select id="filter-status" class="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
+              <option value="ALL">All Statuses</option>
+              <option value="CHECKED_IN">Checked IN (All TBT Present)</option>
+              <option value="ON_DUTY">ON DUTY / IN (Active)</option>
+              <option value="PRESENT">PRESENT (Full)</option>
+              <option value="LATE">LATE</option>
+              <option value="HALF_DAY">HALF DAY (&lt; 8h)</option>
+              <option value="MISSED_PUNCH">MISSED PUNCH</option>
+              <option value="ABSENT">ABSENT / Not IN</option>
+              <option value="WOP">WOP (Week Off Present)</option>
+            </select>
+          </div>
+          <div class="flex-1 min-w-[180px]">
+            <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Search Name / EP No / Punch</label>
+            <input id="filter-search" type="text" placeholder="Name, AMPCW..., Aadhar..."
+              class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm" />
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-reset-filters" type="button"
+              class="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+              Reset
+            </button>
+            <span id="filter-count-badge"
+              class="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold whitespace-nowrap">
+              Showing 0 / 0
+            </span>
+          </div>
         </div>
       </div>
 
@@ -172,6 +200,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
           <h2 class="text-sm font-bold text-slate-900">Employee Lifecycle Directory</h2>
           <p class="text-xs text-slate-500">Gate Pass, Aadhar, Punch Code mapping, Shift Assignment (GS/NS) &amp; Status (use Manage/Edit controls above to modify)</p>
         </div>
+        <span id="emp-lifecycle-count" class="px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold">0 / 0</span>
       </div>
       <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div id="employees-table-container" class="table-scroll"></div>
@@ -226,6 +255,8 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     month: DATA.month,
     selectedDate: DATA.selectedDate,
     categoryFilter: "ALL",
+    designationFilter: "ALL",
+    shiftFilter: "ALL",
     statusFilter: "ALL",
     search: "",
   }};
@@ -286,16 +317,44 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     badge.textContent = "Last sync: " + last.status + " (" + (last.records_fetched ?? 0) + " logs @ " + fmtDateTimeIST(last.started_at) + ")";
   }}
 
-  function getFilteredEmployees() {{
+  function populateDesignationFilter() {{
+    const sel = document.getElementById("filter-designation");
+    const uniqueDesigs = Array.from(new Set(
+      (DATA.employees || []).map((e) => (e.designation_name || "OTHER").toUpperCase())
+    )).sort();
+    sel.innerHTML = `<option value="ALL">All Trades / Designations</option>` +
+      uniqueDesigs.map((d) => `<option value="${{esc(d)}}">${{esc(d)}}</option>`).join("");
+  }}
+
+  function matchesStatusFilter(emp) {{
+    if (state.statusFilter === "ALL") return true;
+    const rec = (dailyMap.get(emp.id) || new Map()).get(state.selectedDate);
+    const st = rec ? rec.status : "ABSENT";
+    if (state.statusFilter === "CHECKED_IN") {{
+      return ["ON_DUTY", "PRESENT", "LATE", "WOP", "HALF_DAY"].includes(st);
+    }}
+    return st === state.statusFilter;
+  }}
+
+  function getBaseFilteredEmployees() {{
     const q = state.search.trim().toLowerCase();
     return (DATA.employees || []).filter((e) => {{
       if (state.categoryFilter !== "ALL" && e.employee_category !== state.categoryFilter) return false;
+      const desig = (e.designation_name || "OTHER").toUpperCase();
+      if (state.designationFilter !== "ALL" && desig !== state.designationFilter) return false;
+      const rec = (dailyMap.get(e.id) || new Map()).get(state.selectedDate);
+      const empShift = (rec && rec.shift_code) || e.default_shift_code || "GS";
+      if (state.shiftFilter !== "ALL" && empShift !== state.shiftFilter) return false;
       if (q) {{
         const hay = [e.full_name, e.employee_code, e.gate_pass_no, e.aadhar_no, e.designation_name].join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }}
       return true;
     }});
+  }}
+
+  function getFilteredEmployees() {{
+    return getBaseFilteredEmployees().filter(matchesStatusFilter);
   }}
 
   function renderActive() {{
@@ -309,36 +368,58 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
   }}
 
   function renderAttendance() {{
-    const emps = getFilteredEmployees();
+    const baseEmps = getBaseFilteredEmployees();
+    const emps = baseEmps.filter(matchesStatusFilter);
+    const totalAll = (DATA.employees || []).length;
     const selDate = state.selectedDate;
-    const counts = {{ total: emps.length, ON_SITE: 0, PRESENT: 0, LATE: 0, HALF_DAY: 0, MISSED_PUNCH: 0, ABSENT: 0, OT_HRS: 0, NIGHT: 0 }};
 
-    emps.forEach((e) => {{
+    const badgeEl = document.getElementById("filter-count-badge");
+    if (badgeEl) badgeEl.textContent = "Showing " + emps.length + " / " + totalAll;
+
+    const counts = {{ base: baseEmps.length, filtered: emps.length, ON_SITE: 0, PRESENT: 0, LATE: 0, HALF_DAY: 0, MISSED_PUNCH: 0, ABSENT: 0, OT_HRS: 0, NIGHT: 0 }};
+
+    baseEmps.forEach((e) => {{
       const rec = (dailyMap.get(e.id) || new Map()).get(selDate);
       if (!rec) {{ counts.ABSENT += 1; return; }}
       if (counts[rec.status] !== undefined) counts[rec.status] += 1;
       if (["ON_DUTY", "PRESENT", "LATE", "WOP", "HALF_DAY"].includes(rec.status)) counts.ON_SITE += 1;
-      counts.OT_HRS += Number(rec.overtime_minutes || 0) / 60;
+      if (state.statusFilter === "ALL" || matchesStatusFilter(e)) {{
+        counts.OT_HRS += Number(rec.overtime_minutes || 0) / 60;
+      }}
       if (rec.is_night_manday) counts.NIGHT += 1;
     }});
 
+    const rosterDisplay = (emps.length !== totalAll) ? (emps.length + " / " + totalAll) : String(totalAll);
     const kpiData = [
-      {{ label: "Total Roster", val: counts.total, cls: "bg-white border-slate-200 text-slate-900" }},
-      {{ label: "Checked IN (TBT)", val: counts.ON_SITE, cls: "bg-sky-50 border-sky-200 text-sky-900" }},
-      {{ label: "Present (Full)", val: counts.PRESENT, cls: "bg-emerald-50 border-emerald-200 text-emerald-800" }},
-      {{ label: "Late", val: counts.LATE, cls: "bg-amber-50 border-amber-200 text-amber-800" }},
-      {{ label: "Half Day (<8h)", val: counts.HALF_DAY, cls: "bg-orange-50 border-orange-200 text-orange-800" }},
-      {{ label: "Missed Punch", val: counts.MISSED_PUNCH, cls: "bg-fuchsia-50 border-fuchsia-200 text-fuchsia-800" }},
-      {{ label: "Absent / Not IN", val: counts.ABSENT, cls: "bg-red-50 border-red-200 text-red-800" }},
-      {{ label: "OT Hours (>12h)", val: counts.OT_HRS.toFixed(1), cls: "bg-indigo-50 border-indigo-200 text-indigo-800" }},
+      {{ label: "Showing / Roster", val: rosterDisplay, filterVal: "ALL", cls: "bg-white border-slate-200 text-slate-900" }},
+      {{ label: "Checked IN (TBT)", val: counts.ON_SITE, filterVal: "CHECKED_IN", cls: "bg-sky-50 border-sky-200 text-sky-900" }},
+      {{ label: "Present (Full)", val: counts.PRESENT, filterVal: "PRESENT", cls: "bg-emerald-50 border-emerald-200 text-emerald-800" }},
+      {{ label: "Late", val: counts.LATE, filterVal: "LATE", cls: "bg-amber-50 border-amber-200 text-amber-800" }},
+      {{ label: "Half Day (<8h)", val: counts.HALF_DAY, filterVal: "HALF_DAY", cls: "bg-orange-50 border-orange-200 text-orange-800" }},
+      {{ label: "Missed Punch", val: counts.MISSED_PUNCH, filterVal: "MISSED_PUNCH", cls: "bg-fuchsia-50 border-fuchsia-200 text-fuchsia-800" }},
+      {{ label: "Absent / Not IN", val: counts.ABSENT, filterVal: "ABSENT", cls: "bg-red-50 border-red-200 text-red-800" }},
+      {{ label: "OT Hours (>12h)", val: counts.OT_HRS.toFixed(1), filterVal: null, cls: "bg-indigo-50 border-indigo-200 text-indigo-800" }},
     ];
 
-    document.getElementById("kpi-strip").innerHTML = kpiData.map((k) =>
-      `<div class="rounded-xl border p-3 ${{k.cls}}">
+    document.getElementById("kpi-strip").innerHTML = kpiData.map((k) => {{
+      const isSelected = k.filterVal && state.statusFilter === k.filterVal && k.filterVal !== "ALL";
+      const ringCls = isSelected ? "ring-2 ring-indigo-600 shadow-sm" : "";
+      const clickCls = k.filterVal ? "cursor-pointer hover:shadow-sm transition" : "";
+      return `<div class="kpi-card rounded-xl border p-3 ${{k.cls}} ${{ringCls}} ${{clickCls}}" data-kpi-filter="${{k.filterVal || ""}}">
         <div class="text-[10px] font-semibold uppercase opacity-75">${{esc(k.label)}}</div>
         <div class="text-xl font-bold mt-0.5">${{esc(k.val)}}</div>
-      </div>`
-    ).join("");
+      </div>`;
+    }}).join("");
+
+    document.querySelectorAll(".kpi-card").forEach((card) => {{
+      const fVal = card.dataset.kpiFilter;
+      if (!fVal) return;
+      card.addEventListener("click", () => {{
+        state.statusFilter = (state.statusFilter === fVal && fVal !== "ALL") ? "ALL" : fVal;
+        document.getElementById("filter-status").value = state.statusFilter;
+        renderAttendance();
+      }});
+    }});
 
     const c = document.getElementById("attendance-view-container");
     if (state.activeSubtab === "daily") renderDaily(c, emps);
@@ -707,6 +788,8 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
 
   function renderEmployees() {{
     const emps = getFilteredEmployees();
+    const lcCount = document.getElementById("emp-lifecycle-count");
+    if (lcCount) lcCount.textContent = "Showing " + emps.length + " / " + (DATA.employees || []).length;
     document.getElementById("employees-table-container").innerHTML = `
       <table class="w-full text-left text-xs">
         <thead class="bg-slate-50 text-slate-600 uppercase border-b border-slate-200"><tr>
@@ -894,11 +977,27 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
   }});
 
   // Listeners
+  populateDesignationFilter();
   document.getElementById("filter-date").value = state.selectedDate;
-  document.getElementById("filter-date").addEventListener("change", (e) => {{ state.selectedDate = e.target.value; renderAttendance(); }});
+  document.getElementById("filter-date").addEventListener("change", (e) => {{ state.selectedDate = e.target.value; renderActive(); }});
   document.getElementById("filter-category").addEventListener("change", (e) => {{ state.categoryFilter = e.target.value; renderActive(); }});
-  document.getElementById("filter-status").addEventListener("change", (e) => {{ state.statusFilter = e.target.value; renderAttendance(); }});
+  document.getElementById("filter-designation").addEventListener("change", (e) => {{ state.designationFilter = e.target.value; renderActive(); }});
+  document.getElementById("filter-shift").addEventListener("change", (e) => {{ state.shiftFilter = e.target.value; renderActive(); }});
+  document.getElementById("filter-status").addEventListener("change", (e) => {{ state.statusFilter = e.target.value; renderActive(); }});
   document.getElementById("filter-search").addEventListener("input", (e) => {{ state.search = e.target.value; renderActive(); }});
+  document.getElementById("btn-reset-filters").addEventListener("click", () => {{
+    state.categoryFilter = "ALL";
+    state.designationFilter = "ALL";
+    state.shiftFilter = "ALL";
+    state.statusFilter = "ALL";
+    state.search = "";
+    document.getElementById("filter-category").value = "ALL";
+    document.getElementById("filter-designation").value = "ALL";
+    document.getElementById("filter-shift").value = "ALL";
+    document.getElementById("filter-status").value = "ALL";
+    document.getElementById("filter-search").value = "";
+    renderActive();
+  }});
 
   document.querySelectorAll(".nav-tab").forEach((btn) =>
     btn.addEventListener("click", () => {{
