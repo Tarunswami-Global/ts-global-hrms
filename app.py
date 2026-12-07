@@ -578,7 +578,9 @@ elif portal_section == "HR Domain":
         {"key": "Salary Slip", "short": "Salary Slip", "title": "Salary Slip", "icon": "📄", "badge": "Form XIX", "desc": "Generate Form XIX statutory wage slips with Basic, HRA, PF & PT breakdown.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
         {"key": "Appointment", "short": "Appointment", "title": "Appointment", "icon": "📝", "badge": "60-Day Clause", "desc": "Official appointment contract letters with site deployment & CTC matrix.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
         {"key": "Employment Offer", "short": "Offer Letter", "title": "Employment Offer", "icon": "🤝", "badge": "Joining Offer", "desc": "Pre-employment offer letters with gross/in-hand/CTC & document checklist.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Performance Review", "short": "Review", "title": "Performance Review", "icon": "⭐", "badge": "Review & Hike", "desc": "Appraisals, salary increment letters & experience certificates.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
+        {"key": "Performance Review", "short": "Review", "title": "Performance Review", "icon": "⭐", "badge": "Appraisal", "desc": "Annual performance evaluations & post-probation service confirmation letters.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
+        {"key": "Salary Increment", "short": "Increment", "title": "Salary Increment", "icon": "📈", "badge": "9-Row CTC", "desc": "Salary hike & increment letters with automatic existing vs revised CTC matrix.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
+        {"key": "Experience Certificate", "short": "Experience", "title": "Experience Certificate", "icon": "📜", "badge": "Relieving", "desc": "Official experience & relieving certificates with tenure dates & letterhead modes.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
         {"key": "Disciplinary Actions", "short": "Disciplinary", "title": "Disciplinary Actions", "icon": "⚠️", "badge": "Show-Cause", "desc": "Formal written warning memos, safety non-compliance & show-cause notices.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
     ]
 
@@ -600,14 +602,11 @@ elif portal_section == "HR Domain":
     elif active_module == "Employment Offer":
         joining_offer.render(selected_site)
     elif active_module == "Performance Review":
-        perf_mode = st.radio("Select Letter Engine", ["Performance Review Letter", "Salary Increment Letter", "Experience Certificate"], horizontal=True, key="hr_perf_mode")
-        st.write("")
-        if perf_mode == "Performance Review Letter":
-            review_letter.render(selected_site)
-        elif perf_mode == "Salary Increment Letter":
-            increment.render(selected_site)
-        else:
-            experience.render(selected_site)
+        review_letter.render(selected_site)
+    elif active_module == "Salary Increment":
+        increment.render(selected_site)
+    elif active_module == "Experience Certificate":
+        experience.render(selected_site)
     elif active_module == "Disciplinary Actions":
         warning_templates.render(selected_site)
 
