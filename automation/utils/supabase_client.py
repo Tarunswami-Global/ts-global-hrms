@@ -228,6 +228,17 @@ def fetch_attendance_dataset(month_str: str):
         .data
         or []
     )
+    raw_logs = (
+        client.table("attendance_logs")
+        .select("employee_id, log_date, serial_number, punch_direction")
+        .gte("log_date", f"{month_start}T00:00:00+05:30")
+        .lt("log_date", f"{next_m}T00:00:00+05:30")
+        .order("log_date", desc=True)
+        .limit(5000)
+        .execute()
+        .data
+        or []
+    )
 
     latest_shift = {}
     for a in shift_assigns:
@@ -255,6 +266,7 @@ def fetch_attendance_dataset(month_str: str):
         "leave_balances": leave_balances,
         "leave_requests": leave_requests,
         "sync_logs": sync_logs,
+        "raw_logs": raw_logs,
     }
 
 
