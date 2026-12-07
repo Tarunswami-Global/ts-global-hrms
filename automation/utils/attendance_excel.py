@@ -47,6 +47,8 @@ def matrix_cell_code(rec: dict) -> str:
         return "L"
     if st == "HALF_DAY":
         return fmt_hhmm(mins) if 0 < mins < 300 else "HD"
+    if st == "ON_DUTY":
+        return "IN"
     if st == "MISSED_PUNCH":
         return "MP"
     if st == "WEEK_OFF":
@@ -176,7 +178,7 @@ def build_master_attendance_workbook(
                 elif st == "ABSENT":
                     absent += 1
 
-                if st in ("PRESENT", "LATE", "WOP", "HALF_DAY"):
+                if st in ("PRESENT", "LATE", "WOP", "HALF_DAY", "ON_DUTY"):
                     desig = (emp.get("designation_name") or "OTHER").upper()
                     if emp.get("employee_category") == "STAFF":
                         staff_counts.setdefault(desig, [0] * 31)
@@ -315,6 +317,52 @@ def build_master_attendance_workbook(
                 rec.get("status", ""),
                 rec.get("remark") or "",
             ])
+
+    # ---------------- SHEET 6: Morning TBT Headcount (Selected Date) ----------------
+    ws6 = wb.create_sheet("Morning TBT Headcount")
+    ws6.append(["MORNING TBT PHYSICAL CROSS-CHECK REPORT", "Site:", site_name, "Date:", selected_date])
+    ws6.append(["Trade / Designation", "Category", "Active Roster", "Checked IN (TBT)", "Not Punched / Absent"])
+    style_header_row(ws6, 2)
+    tbt_summary = {}
+    tbt_checked_in = []
+    for emp in employees:
+        rec = daily_map.get(emp["id"], {}).get(selected_date)
+        st_val = rec.get("status") if rec else "ABSENT"
+        is_in = st_val in ("ON_DUTY", "PRESENT", "LATE", "WOP", "HALF_DAY")
+        key = ((emp.get("designation_name") or "OTHER").upper(), emp.get("employee_category", "WORKER"))
+        tbt_summary.setdefault(key, [0, 0, 0])
+        tbt_summary[key][0] += 1
+        if is_in:
+            tbt_summary[key][1] += 1
+            tbt_checked_in.append((emp, rec, st_val))
+        else:
+            tbt_summary[key][2] += 1
+
+    for (desig, cat), vals in sorted(tbt_summary.items()):
+        ws6.append([desig, cat, vals[0], vals[1], vals[2]])
+    ws6.append(["TOTAL", "", sum(v[0] for v in tbt_summary.values()), sum(v[1] for v in tbt_summary.values()), sum(v[2] for v in tbt_summary.values())])
+    for c in ws6[ws6.max_row]:
+        c.fill = sub_fill
+        c.font = bold_font
+
+    ws6.append([])
+    ws6.append(["CHECKED-IN MORNING ROSTER (SYNCED VIA PUNCH CODE)"])
+    tbt_hdr = ws6.max_row + 1
+    ws6.append(["Sr", "Employee Name", "Category", "Designation / Trade", "EP No (Ref)", "Punch Code (Sync)", "Aadhar No (Ref)", "In Time (IST)", "Status", "TBT Physical Check"])
+    style_header_row(ws6, tbt_hdr)
+    for idx, (emp, rec, st_val) in enumerate(tbt_checked_in, start=1):
+        ws6.append([
+            idx,
+            emp.get("full_name", ""),
+            emp.get("employee_category", ""),
+            emp.get("designation_name", ""),
+            emp.get("gate_pass_no") or "",
+            emp.get("employee_code", ""),
+            emp.get("aadhar_no") or "",
+            fmt_time_ist((rec or {}).get("first_in")),
+            st_val,
+            "",
+        ])
 
     for ws in wb.worksheets:
         for col in ws.columns:

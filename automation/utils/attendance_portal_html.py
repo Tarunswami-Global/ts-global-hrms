@@ -46,6 +46,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     letter-spacing: 0.02em; white-space: nowrap;
   }}
   .status-PRESENT {{ background: #dcfce7; color: #166534; }}
+  .status-ON_DUTY {{ background: #e0f2fe; color: #0369a1; }}
   .status-LATE {{ background: #fef3c7; color: #92400e; }}
   .status-HALF_DAY {{ background: #ffedd5; color: #9a3412; }}
   .status-MISSED_PUNCH {{ background: #fae8ff; color: #86198f; }}
@@ -119,6 +120,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
           <label class="block text-[11px] font-semibold uppercase text-slate-500 mb-1">Status Filter</label>
           <select id="filter-status" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white">
             <option value="ALL">All Statuses</option>
+            <option value="ON_DUTY">ON DUTY / IN (Morning TBT)</option>
             <option value="PRESENT">PRESENT</option>
             <option value="LATE">LATE</option>
             <option value="HALF_DAY">HALF DAY (&lt; 8h)</option>
@@ -154,6 +156,9 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
           </button>
           <button data-subtab="absentees" class="sub-tab px-3 py-2.5 text-xs font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 cursor-pointer">
             5. Absentees &amp; Missed Punch
+          </button>
+          <button data-subtab="tbt" class="sub-tab px-3 py-2.5 text-xs font-medium border-b-2 border-transparent text-slate-600 hover:text-slate-900 cursor-pointer">
+            6. Morning TBT Headcount
           </button>
         </div>
         <div id="attendance-view-container"></div>
@@ -306,25 +311,26 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
   function renderAttendance() {{
     const emps = getFilteredEmployees();
     const selDate = state.selectedDate;
-    const counts = {{ total: emps.length, PRESENT: 0, LATE: 0, HALF_DAY: 0, MISSED_PUNCH: 0, ABSENT: 0, OT_HRS: 0, NIGHT: 0 }};
+    const counts = {{ total: emps.length, ON_SITE: 0, PRESENT: 0, LATE: 0, HALF_DAY: 0, MISSED_PUNCH: 0, ABSENT: 0, OT_HRS: 0, NIGHT: 0 }};
 
     emps.forEach((e) => {{
       const rec = (dailyMap.get(e.id) || new Map()).get(selDate);
       if (!rec) {{ counts.ABSENT += 1; return; }}
       if (counts[rec.status] !== undefined) counts[rec.status] += 1;
+      if (["ON_DUTY", "PRESENT", "LATE", "WOP", "HALF_DAY"].includes(rec.status)) counts.ON_SITE += 1;
       counts.OT_HRS += Number(rec.overtime_minutes || 0) / 60;
       if (rec.is_night_manday) counts.NIGHT += 1;
     }});
 
     const kpiData = [
       {{ label: "Total Roster", val: counts.total, cls: "bg-white border-slate-200 text-slate-900" }},
-      {{ label: "Present", val: counts.PRESENT, cls: "bg-emerald-50 border-emerald-200 text-emerald-800" }},
+      {{ label: "Checked IN (TBT)", val: counts.ON_SITE, cls: "bg-sky-50 border-sky-200 text-sky-900" }},
+      {{ label: "Present (Full)", val: counts.PRESENT, cls: "bg-emerald-50 border-emerald-200 text-emerald-800" }},
       {{ label: "Late", val: counts.LATE, cls: "bg-amber-50 border-amber-200 text-amber-800" }},
       {{ label: "Half Day (<8h)", val: counts.HALF_DAY, cls: "bg-orange-50 border-orange-200 text-orange-800" }},
       {{ label: "Missed Punch", val: counts.MISSED_PUNCH, cls: "bg-fuchsia-50 border-fuchsia-200 text-fuchsia-800" }},
-      {{ label: "Absent", val: counts.ABSENT, cls: "bg-red-50 border-red-200 text-red-800" }},
+      {{ label: "Absent / Not IN", val: counts.ABSENT, cls: "bg-red-50 border-red-200 text-red-800" }},
       {{ label: "OT Hours (>12h)", val: counts.OT_HRS.toFixed(1), cls: "bg-indigo-50 border-indigo-200 text-indigo-800" }},
-      {{ label: "Night Mandays", val: counts.NIGHT, cls: "bg-slate-800 border-slate-800 text-white" }},
     ];
 
     document.getElementById("kpi-strip").innerHTML = kpiData.map((k) =>
@@ -340,6 +346,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     else if (state.activeSubtab === "matrix") renderMatrix(c, emps);
     else if (state.activeSubtab === "headcount") renderHeadcount(c, emps);
     else if (state.activeSubtab === "absentees") renderAbsentees(c, emps);
+    else if (state.activeSubtab === "tbt") renderMorningTBT(c, emps);
   }}
 
   function renderDaily(container, emps) {{
@@ -463,6 +470,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     function cellBadge(rec) {{
       if (!rec) return `<span class="text-slate-300">&middot;</span>`;
       if (rec.status === "PRESENT") return `<span class="text-emerald-700">P</span>`;
+      if (rec.status === "ON_DUTY") return `<span class="text-sky-700">IN</span>`;
       if (rec.status === "LATE") return `<span class="text-amber-700">L</span>`;
       if (rec.status === "HALF_DAY") return rec.work_minutes > 0 && rec.work_minutes < 300 ? `<span class="text-orange-700">${{esc(fmtHHMM(rec.work_minutes))}}</span>` : `<span class="text-orange-700">HD</span>`;
       if (rec.status === "MISSED_PUNCH") return `<span class="text-fuchsia-700">MP</span>`;
@@ -534,7 +542,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
       if (!bucket[desig]) bucket[desig] = Array(daysInMonth).fill(0);
       for (let d = 1; d <= daysInMonth; d++) {{
         const rec = empDays.get(state.month + "-" + String(d).padStart(2, "0"));
-        if (rec && ["PRESENT", "LATE", "WOP", "HALF_DAY"].includes(rec.status)) bucket[desig][d - 1] += 1;
+        if (rec && ["PRESENT", "LATE", "WOP", "HALF_DAY", "ON_DUTY"].includes(rec.status)) bucket[desig][d - 1] += 1;
       }}
     }});
     function buildSec(title, mapObj) {{
@@ -603,6 +611,97 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
           }}).join("")}}
         </tbody>
       </table></div>`;
+    bindCardButtons(container);
+  }}
+
+  function renderMorningTBT(container, emps) {{
+    const selDate = state.selectedDate;
+    const activeEmps = emps.filter((e) => ["ACTIVE", "PROBATION", "NOTICE_PERIOD"].includes(e.employment_status));
+    const tradeSummary = {{}};
+    const checkedInList = [];
+
+    activeEmps.forEach((e) => {{
+      const rec = (dailyMap.get(e.id) || new Map()).get(selDate);
+      const st = rec ? rec.status : "ABSENT";
+      const isIn = ["ON_DUTY", "PRESENT", "LATE", "WOP", "HALF_DAY"].includes(st);
+      const key = (e.designation_name || "OTHER").toUpperCase() + "|" + (e.employee_category || "WORKER");
+      if (!tradeSummary[key]) tradeSummary[key] = {{ desig: (e.designation_name || "OTHER").toUpperCase(), cat: e.employee_category || "WORKER", total: 0, inCount: 0, notInCount: 0 }};
+      tradeSummary[key].total += 1;
+      if (isIn) {{
+        tradeSummary[key].inCount += 1;
+        checkedInList.push({{ emp: e, rec, status: st }});
+      }} else {{
+        tradeSummary[key].notInCount += 1;
+      }}
+    }});
+
+    const summaryRows = Object.values(tradeSummary).sort((a, b) => a.cat.localeCompare(b.cat) || a.desig.localeCompare(b.desig));
+    const totActive = summaryRows.reduce((s, r) => s + r.total, 0);
+    const totIn = summaryRows.reduce((s, r) => s + r.inCount, 0);
+    const totOut = summaryRows.reduce((s, r) => s + r.notInCount, 0);
+
+    container.innerHTML = `
+      <div class="px-4 py-3 bg-sky-50 border-b border-sky-200 flex flex-wrap items-center justify-between gap-2 text-xs text-sky-950">
+        <div>
+          <b>Morning TBT Physical Cross-Check (${{esc(selDate)}}):</b>
+          <b>${{totIn}}</b> Active Members Checked-IN (Synced via Punch Code; EP No &amp; Aadhar shown for reference) out of <b>${{totActive}}</b> Active Roster.
+        </div>
+        <span class="status-pill status-ON_DUTY">Checked IN: ${{totIn}} &bull; Not Punched: ${{totOut}}</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        <div class="lg:col-span-5">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-bold text-xs uppercase text-slate-700">
+            Trade / Designation Morning Headcount
+          </div>
+          <div class="table-scroll">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-white border-b border-slate-200 text-slate-500 uppercase">
+                <tr><th class="px-3 py-2">Designation / Trade</th><th class="px-2 py-2">Cat</th><th class="px-2 py-2 text-right">Active</th><th class="px-2 py-2 text-right text-sky-700">IN (TBT)</th><th class="px-2 py-2 text-right text-red-600">Not IN</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${{summaryRows.map((r) => `<tr class="hover:bg-slate-50">
+                  <td class="px-3 py-1.5 font-semibold">${{esc(r.desig)}}</td>
+                  <td class="px-2 py-1.5 text-slate-500">${{esc(r.cat)}}</td>
+                  <td class="px-2 py-1.5 text-right">${{r.total}}</td>
+                  <td class="px-2 py-1.5 text-right font-bold text-sky-700">${{r.inCount}}</td>
+                  <td class="px-2 py-1.5 text-right ${{r.notInCount > 0 ? "text-red-600" : "text-slate-300"}}">${{r.notInCount}}</td>
+                </tr>`).join("")}}
+                <tr class="bg-sky-50 font-bold text-sky-950">
+                  <td class="px-3 py-2">TOTAL MORNING HEADCOUNT</td><td></td>
+                  <td class="px-2 py-2 text-right">${{totActive}}</td>
+                  <td class="px-2 py-2 text-right">${{totIn}}</td>
+                  <td class="px-2 py-2 text-right">${{totOut}}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 font-bold text-xs uppercase text-slate-700">
+            Checked-IN Roster for TBT Cross-Check (${{checkedInList.length}})
+          </div>
+          <div class="table-scroll max-h-[540px]">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-white border-b border-slate-200 text-slate-500 uppercase sticky top-0">
+                <tr><th class="px-2 py-2">Sr</th><th class="px-3 py-2">Name</th><th class="px-2 py-2">Trade</th><th class="px-2 py-2">EP No (Ref)</th><th class="px-2 py-2">Punch Code</th><th class="px-2 py-2">In Time</th><th class="px-2 py-2">Status</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${{checkedInList.map((item, idx) => `<tr class="hover:bg-slate-50">
+                  <td class="px-2 py-1.5 text-slate-400">${{idx + 1}}</td>
+                  <td class="px-3 py-1.5"><button class="emp-card-btn font-semibold text-indigo-700 hover:underline text-left cursor-pointer" data-emp-id="${{item.emp.id}}">${{esc(item.emp.full_name)}}</button></td>
+                  <td class="px-2 py-1.5 text-slate-600">${{esc(item.emp.designation_name)}}</td>
+                  <td class="px-2 py-1.5 font-mono text-[11px]">${{esc(item.emp.gate_pass_no || "—")}}</td>
+                  <td class="px-2 py-1.5 font-mono text-[11px]">${{esc(item.emp.employee_code)}}</td>
+                  <td class="px-2 py-1.5 font-mono font-semibold">${{esc(fmtTimeIST(item.rec?.first_in))}}</td>
+                  <td class="px-2 py-1.5"><span class="status-pill status-${{esc(item.status)}}">${{esc(item.status)}}</span></td>
+                </tr>`).join("") || `<tr><td colspan="7" class="p-6 text-center text-slate-400">No morning check-ins found for ${{esc(selDate)}}.</td></tr>`}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
     bindCardButtons(container);
   }}
 
@@ -771,6 +870,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
           otMin += Number(rec.overtime_minutes || 0);
           if (rec.is_night_manday) night += 1;
           if (rec.status === "PRESENT") {{ pres += 1; code = rec.work_minutes > 0 && rec.work_minutes < 300 ? fmtHHMM(rec.work_minutes) : "P"; }}
+          else if (rec.status === "ON_DUTY") code = "IN";
           else if (rec.status === "LATE") {{ pres += 1; code = "L"; }}
           else if (rec.status === "HALF_DAY") {{ half += 1; code = rec.work_minutes > 0 && rec.work_minutes < 300 ? fmtHHMM(rec.work_minutes) : "HD"; }}
           else if (rec.status === "MISSED_PUNCH") code = "MP";

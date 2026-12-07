@@ -316,7 +316,7 @@ def sync_manpower_ops_from_supabase(manpower_ops: dict, save_fn, dataset: dict, 
     last = sync_logs[0] if sync_logs else None
     daily = dataset.get("daily_attendance", [])
     today_rows = [r for r in daily if r.get("attendance_date") == selected_date]
-    present_cnt = sum(1 for r in today_rows if r.get("status") in ("PRESENT", "LATE", "WOP"))
+    present_cnt = sum(1 for r in today_rows if r.get("status") in ("PRESENT", "LATE", "WOP", "ON_DUTY"))
 
     sync_info = manpower_ops.setdefault("smart_office_sync", {})
     sync_info["api_endpoint"] = "http://103.145.9.201:89/api/v2/WebAPI/GetDeviceLogs"
