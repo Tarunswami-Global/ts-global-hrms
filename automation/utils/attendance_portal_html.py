@@ -480,10 +480,18 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     bindCardButtons(container);
   }}
 
+  function getMonSatDays(yStr, mStr) {{
+    const y = Number(yStr), m = Number(mStr);
+    const dim = new Date(y, m, 0).getDate();
+    let sun = 0;
+    for (let d = 1; d <= dim; d++) if (new Date(y, m - 1, d).getDay() === 0) sun++;
+    return Math.max(1, dim - sun);
+  }}
+
   function renderSummary(container, emps) {{
     const [yStr, mStr] = state.month.split("-");
     const daysInMonth = new Date(Number(yStr), Number(mStr), 0).getDate();
-    const monthlyWorkingDays = 26;
+    const monthlyWorkingDays = getMonSatDays(yStr, mStr);
     container.innerHTML = `
       <div class="table-scroll">
         <table class="w-full text-left text-xs">
@@ -517,7 +525,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
               }}
               const paidDays = e.employee_category === "STAFF"
                 ? Math.max(0, monthlyWorkingDays - absent - halfDay * 0.5)
-                : present + wop + hol + leave + halfDay * 0.5;
+                : present + hol + leave + halfDay * 0.5;
               return `<tr class="hover:bg-slate-50">
                 <td class="px-3 py-2 text-slate-400">${{idx + 1}}</td>
                 <td class="px-3 py-2"><button class="emp-card-btn font-semibold text-indigo-700 hover:underline text-left cursor-pointer" data-emp-id="${{e.id}}">${{esc(e.full_name)}}</button></td>
@@ -930,8 +938,9 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
     const wb = XLSX.utils.book_new();
     const dayHeaders = Array.from({{ length: 31 }}, (_, i) => String(i + 1));
     const nHeaders = Array.from({{ length: 31 }}, (_, i) => "N" + String(i + 1));
+    const monSatDays = getMonSatDays(year, month);
     const sumRows = [
-      ["SITE NAME :", "MPL", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "MONTH WORKING DAYS", 26],
+      ["SITE NAME :", "MPL", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "MONTH WORKING DAYS", monSatDays],
       ["Sr", "Employee Name", "Department", "Site", "Designation", "Issue Date", "Gate Pass No.", "Aadhar No.", "Punch code", "Leave Balance (Open)", "EARN LEAVE", "COMM. OFF", "PRESENT", "ABSENT", "CLOSING BALANCE", "PAID DAYS", "SUNDAY", "NIGHT MANDAYS", "OT DURATION"]
     ];
     const matRows = [[
@@ -966,7 +975,7 @@ def build_attendance_portal_html(dataset: dict, selected_month: str, selected_da
         codes.push(code);
         nFlags.push(rec && rec.is_night_manday ? 1 : "");
       }}
-      const paid = emp.employee_category === "STAFF" ? Math.max(0, 26 - abst - half * 0.5) : pres + wop + hol + lv + half * 0.5;
+      const paid = emp.employee_category === "STAFF" ? Math.max(0, monSatDays - abst - half * 0.5) : pres + hol + lv + half * 0.5;
       const otH = (otMin / 60).toFixed(2);
       sumRows.push([idx + 1, emp.full_name, emp.department_name || "", emp.employee_category || "", emp.designation_name || "", emp.gate_pass_issue_date || "", emp.gate_pass_no || "", emp.aadhar_no || "", emp.employee_code, bal.elOpen, bal.elUsed, bal.coUsed, pres, abst, Math.max(0, bal.elOpen - bal.elUsed), paid, wop, night, otH]);
       matRows.push([idx + 1, emp.full_name, emp.department_name || "", emp.employee_category || "", emp.designation_name || "", emp.doj || "", emp.gate_pass_no || "", emp.aadhar_no || "", emp.employee_code, emp.employment_status, ...codes, pres, wop, abst, half, hol, paid, ...nFlags, pres, otH, fmtHHMM(workMin), emp.default_shift_code || "GS", emp.site_code || "", emp.site_code || "MPL", otH]);

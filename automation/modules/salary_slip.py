@@ -27,12 +27,20 @@ def render(selected_site):
     with tab1:
         st.markdown("### 👤 Generate Form XIX Statutory Wage Slip")
         
-        # Fast-Fill Correlation from Employee Master
+        # Fast-Fill Correlation from Live Cloud Employee Master
         picked_emp = render_employee_selector_widget(filter_status=["active", "confirmed"], key_prefix="slip")
         if picked_emp:
-            st.info(f"⚡ Loaded active employee: **{picked_emp.get('name')}** (Punch ID: `{picked_emp.get('punch_id')}` &bull; Site: {picked_emp.get('site_location', selected_site)})")
+            if picked_emp.get("entity_id"):
+                try:
+                    from automation.utils.org_context import get_entity_meta
+                    _em = get_entity_meta(picked_emp["entity_id"])
+                    est_name = _em.get("name", est_name)
+                    comp_addr = _em.get("address", comp_addr)
+                except Exception:
+                    pass
+            st.info(f"⚡ Loaded active employee: **{picked_emp.get('name')}** (Code: `{picked_emp.get('emp_id', picked_emp.get('punch_id'))}` • Track: `{picked_emp.get('workforce_track', 'MANPOWER')}` • Site: {picked_emp.get('site_location', selected_site)})")
 
-        def_emp_id = picked_emp.get("punch_id", picked_emp.get("emp_id", "AMPCW2366595")) if picked_emp else "AMPCW2366595"
+        def_emp_id = picked_emp.get("emp_id", picked_emp.get("punch_id", "AMPCW2366595")) if picked_emp else "AMPCW2366595"
         def_emp_name = picked_emp.get("name", "RAMESH KUMAR SHARMA") if picked_emp else "RAMESH KUMAR SHARMA"
         def_desig = picked_emp.get("designation", "SENIOR FITTER") if picked_emp else "SENIOR FITTER"
         def_dept = picked_emp.get("department", "Piping & Fabrication") if picked_emp else "Piping & Fabrication"
@@ -41,6 +49,7 @@ def render(selected_site):
         def_uan = picked_emp.get("uan", "100987654321") if picked_emp else "100987654321"
         def_esic = picked_emp.get("esic_no", "3712345678") if picked_emp else "3712345678"
         def_gross = float(picked_emp.get("gross_salary", 26000.0)) if picked_emp else 26000.0
+        def_site_str = picked_emp.get("site_location") or picked_emp.get("site_code") or selected_site if picked_emp else selected_site
 
         c_m1, c_m2, c_m3, c_m4 = st.columns([1.2, 1, 1, 1])
         months_list = [
@@ -53,7 +62,7 @@ def render(selected_site):
             selected_month = st.selectbox(
                 "🗓️ Select Month", 
                 months_list,
-                index=months_list.index("NOVEMBER") if "NOVEMBER" in months_list else 10
+                index=11
             )
         with c_m2:
             selected_year = st.selectbox(
@@ -65,7 +74,32 @@ def render(selected_site):
         # Automatically calculate days in the selected month & year
         month_idx = months_list.index(selected_month) + 1
         default_days_count = calendar.monthrange(selected_year, month_idx)[1]
+        cloud_ym = f"{selected_year:04d}-{month_idx:02d}"
 
+        # Optional live pull from saved Supabase Cloud Payroll Run for selected employee & month
+        cloud_line = None
+        cloud_run_hdr = None
+        if picked_emp and picked_emp.get("supabase_client_id") and picked_emp.get("site_id"):
+            pull_cloud = st.checkbox("☁️ Sync Earned Wages & Deductions from Saved Cloud Payroll Run", value=True, key="slip_pull_cloud_run")
+            if pull_cloud:
+                try:
+                    from automation.payroll.service import get_payroll_view
+                    from automation.utils.org_context import get_active_cloud_store
+                    _c_store = get_active_cloud_store()
+                    if _c_store:
+                        _pr = get_payroll_view(_c_store, picked_emp["supabase_client_id"], picked_emp["site_id"], cloud_ym)
+                        if _pr.get("run") and _pr.get("lines"):
+                            cloud_run_hdr = _pr["run"]
+                            cloud_line = next((l for l in _pr["lines"] if l.get("employee_code") == picked_emp.get("emp_id")), None)
+                            if cloud_line:
+                                st.success(
+                                    f"☁️ Synced from Cloud Payroll Run v{cloud_run_hdr['run_version']} ({cloud_run_hdr.get('run_status') or cloud_run_hdr.get('payroll_lock_status', 'DRAFT')}) "
+                                    f"• Paid Days: **{cloud_line['paid_days']}** • Track: `{cloud_line.get('pf_compliance_track', '')}`"
+                                )
+                except Exception:
+                    cloud_line = None
+
+        def_paid_days = int(round(float(cloud_line["paid_days"]))) if cloud_line else min(26, int(default_days_count))
         with c_m3:
             days_in_month = st.number_input(
                 "Total Days in Month", 
@@ -78,7 +112,7 @@ def render(selected_site):
                 "Paid Days", 
                 min_value=0, 
                 max_value=int(days_in_month), 
-                value=min(26, int(days_in_month))
+                value=min(def_paid_days, int(days_in_month))
             )
 
         pay_month = f"{selected_month} {selected_year}"
@@ -96,27 +130,43 @@ def render(selected_site):
         with c3:
             uan = st.text_input("UAN (PF Number)", value=def_uan)
             esic = st.text_input("ESIC IP Number", value=def_esic)
-            target_site = st.text_input("Site Location", value=selected_site)
+            target_site = st.text_input("Site Location", value=def_site_str)
 
         st.markdown("#### 2. Salary Calculation (Aaikrupa Statutory Formula)")
-        auto_calc = st.checkbox("⚡ Auto-Calculate Components using Aaikrupa Statutory Rules (50% Basic, 40% HRA, 8.33% Bonus, 5% Leave, 12% PF, ESIC 0.75%)", value=True)
+        auto_calc = st.checkbox(
+            "⚡ Auto-Calculate Components using Aaikrupa Statutory Rules (50% Basic, 40% HRA, 8.33% Bonus, 5% Leave, 12% PF, ESIC 0.75%)",
+            value=False if cloud_line else True,
+        )
         
-        target_gross = 32000.0
-        if auto_calc:
+        target_gross = def_gross
+        if cloud_line:
+            calc_basic = float(cloud_line.get("earn_basic") or 0.0)
+            calc_hra = float(cloud_line.get("earn_hra") or 0.0)
+            calc_bonus = float(cloud_line.get("earn_bonus") or 0.0)
+            calc_leave = float(cloud_line.get("earn_leave") or 0.0)
+            calc_allowance = float(cloud_line.get("earn_other") or 0.0)
+            calc_ot = float(cloud_line.get("ot_pay") or 0.0)
+            calc_pf = float(cloud_line.get("pf_emp") or 0.0)
+            calc_pt = float(cloud_line.get("pt_ded") or 0.0)
+            calc_esic_emp = float(cloud_line.get("esic_emp") or 0.0)
+            calc_adv = float(cloud_line.get("advance_ded") or 0.0)
+            calc_tds = float(cloud_line.get("other_ded_total") or 0.0)
+        elif auto_calc:
             target_gross = st.number_input("Enter Target Monthly Gross Salary (₹)", min_value=10000.0, value=def_gross, step=1000.0)
             calc_basic = max(round(target_gross * 0.50), 13897.0)
             calc_hra = round(calc_basic * 0.40)
             calc_bonus = round(calc_basic * 0.0833)
             calc_leave = round(calc_basic * 0.05)
             calc_allowance = max(0.0, target_gross - (calc_basic + calc_hra + calc_bonus + calc_leave))
+            calc_ot = 0.0
             calc_pf = round(calc_basic * 0.12)
             calc_pt = 200.0
-            # ESIC applies if Gross <= 21,000 (or optional statutory coverage)
             calc_esic_emp = round(target_gross * 0.0075, 2) if target_gross <= 21000 else 0.0
-            calc_esic_employer = round(target_gross * 0.0325, 2) if target_gross <= 21000 else 0.0
+            calc_adv = 0.0
+            calc_tds = 0.0
         else:
-            calc_basic, calc_hra, calc_bonus, calc_leave, calc_allowance = 15000.0, 6000.0, 1250.0, 750.0, 2000.0
-            calc_pf, calc_pt, calc_esic_emp, calc_esic_employer = 1800.0, 200.0, 195.0, 845.0
+            calc_basic, calc_hra, calc_bonus, calc_leave, calc_allowance, calc_ot = 15000.0, 6000.0, 1250.0, 750.0, 2000.0, 0.0
+            calc_pf, calc_pt, calc_esic_emp, calc_adv, calc_tds = 1800.0, 200.0, 195.0, 0.0, 0.0
 
         col_earn, col_ded = st.columns(2)
         with col_earn:
@@ -126,15 +176,15 @@ def render(selected_site):
             bonus = st.number_input("Statutory Bonus (8.33%) (₹)", min_value=0.0, value=float(calc_bonus), step=100.0)
             leave = st.number_input("Leave with Wages (5%) (₹)", min_value=0.0, value=float(calc_leave), step=100.0)
             allowance = st.number_input("Site / Other Allowance (₹)", min_value=0.0, value=float(calc_allowance), step=250.0)
-            ot = st.number_input("Incentive / Overtime (₹)", min_value=0.0, value=1000.0, step=250.0)
+            ot = st.number_input("Incentive / Overtime (₹)", min_value=0.0, value=float(calc_ot), step=250.0)
 
         with col_ded:
             st.markdown("##### 🔻 Statutory Deductions (₹)")
             pf = st.number_input("Provident Fund - PF (12%) (₹)", min_value=0.0, value=float(calc_pf), step=100.0)
             pt = st.number_input("Professional Tax - PT (₹)", min_value=0.0, value=float(calc_pt), step=50.0)
             esic_emp = st.number_input("ESIC Employee Contribution (0.75%) (₹)", min_value=0.0, value=float(calc_esic_emp), step=25.0)
-            advance = st.number_input("Advance / Loan Recovery (₹)", min_value=0.0, value=0.0, step=500.0)
-            tds = st.number_input("Other Deductions / TDS (₹)", min_value=0.0, value=0.0, step=100.0)
+            advance = st.number_input("Advance / Loan Recovery (₹)", min_value=0.0, value=float(calc_adv), step=500.0)
+            tds = st.number_input("Other Deductions / TDS (₹)", min_value=0.0, value=float(calc_tds), step=100.0)
 
         gross_salary = basic + hra + bonus + leave + allowance + ot
         total_ded = pf + pt + esic_emp + advance + tds
@@ -441,102 +491,237 @@ def render(selected_site):
         st.markdown(f"### 🚀 Site Active Workforce Payroll Terminal (Site: **{selected_site}**)")
         st.caption("Auto-processes payslips for all active workers registered under this site in the Central Master, and synchronizes wages with Monthly Site Compliance.")
         
-        # Load active workers for this site
-        site_workers = get_employees_by_site(selected_site, status="active")
-        if not site_workers:
-            # If site filter produces 0, show all active workers as available
-            site_workers = list(load_employees().values())
-            
-        st.markdown(f"**Active Workforce on Site:** <code>{len(site_workers)} Workers Registered in Master</code>", unsafe_allow_html=True)
-        
-        # Display summary dataframe
+        # Load active workers for active Global Scope site from Live Supabase Cloud (with local fallback)
         worker_summary = []
-        tot_gross = 0
-        tot_pf = 0
-        tot_esic = 0
-        tot_net = 0
-        
-        for w in site_workers:
-            g = float(w.get("gross_salary", 28000.0))
-            b = max(round(g * 0.50), 13897.0)
-            p = round(b * 0.12)
-            e = round(g * 0.0075, 2) if g <= 21000 else 0.0
-            pt_val = 200.0
-            n = g - (p + e + pt_val)
-            
-            tot_gross += g
-            tot_pf += p
-            tot_esic += e
-            tot_net += n
-            
-            worker_summary.append({
-                "Punch ID": w.get("punch_id", w.get("emp_id")),
-                "Employee Name": w.get("name"),
-                "Designation": w.get("designation"),
-                "Gross (₹)": f"₹{g:,.0f}",
-                "Basic (₹)": f"₹{b:,.0f}",
-                "PF (12%)": f"₹{p:,.0f}",
-                "ESIC (0.75%)": f"₹{e:,.0f}",
-                "Net In-Hand (₹)": f"₹{n:,.0f}"
-            })
-            
-        st.dataframe(pd.DataFrame(worker_summary), use_container_width=True, height=220)
-        
+        tot_gross = 0.0
+        tot_pf = 0.0
+        tot_esic = 0.0
+        tot_net = 0.0
+        site_workers_meta = []
+        active_ym = "2026-12"
+        active_scode = selected_site
+        cloud_payroll_used = False
+
+        try:
+            from automation.payroll.service import get_payroll_view
+            from automation.utils.org_context import get_active_cloud_store, get_global_scope, get_live_snapshot_cached
+            _t3_scope = get_global_scope()
+            active_ym = _t3_scope.get("month_year") or "2026-12"
+            _t3_snap = get_live_snapshot_cached(active_ym)
+            _t3_store = get_active_cloud_store()
+            if _t3_snap:
+                _s_by_id = {s["site_id"]: s for s in (_t3_snap.get("sites") or [])}
+                _raw_sid = _t3_scope.get("site_id")
+                _raw_cid = _t3_scope.get("client_id")
+                _t3_sid = _raw_sid if isinstance(_raw_sid, int) else None
+                _t3_cid = _raw_cid if isinstance(_raw_cid, int) else None
+                if _t3_sid and _t3_sid in _s_by_id:
+                    active_scode = _s_by_id[_t3_sid]["site_code"]
+                elif _t3_snap.get("sites") and not _t3_sid:
+                    _t3_sid = _t3_snap["sites"][0]["site_id"]
+                    _t3_cid = _t3_snap["sites"][0]["client_id"]
+                    active_scode = _t3_snap["sites"][0]["site_code"]
+                _wf = (_t3_scope.get("workforce") or "ALL").upper()
+                if _t3_store and _t3_cid and _t3_sid:
+                    _pr_view = get_payroll_view(_t3_store, _t3_cid, _t3_sid, active_ym)
+                    if _pr_view.get("run") and _pr_view.get("lines"):
+                        cloud_payroll_used = True
+                        for ln in _pr_view["lines"]:
+                            norm_wf = "STAFF" if str(ln.get("manpower_type") or "").upper() == "STAFF" else "MANPOWER"
+                            if _wf in ("MANPOWER", "STAFF") and norm_wf != _wf:
+                                continue
+                            eg = float(ln.get("total_earnings") or ln.get("earn_gross") or 0.0)
+                            pf_v = float(ln.get("pf_emp") or 0.0)
+                            esic_v = float(ln.get("esic_emp") or 0.0)
+                            net_v = float(ln.get("net_payable") or 0.0)
+                            tot_gross += eg
+                            tot_pf += pf_v
+                            tot_esic += esic_v
+                            tot_net += net_v
+                            worker_summary.append({
+                                "Emp Code": ln.get("employee_code"),
+                                "Employee Name": ln.get("full_name"),
+                                "Track": norm_wf,
+                                "Paid Days": ln.get("paid_days"),
+                                "Gross (₹)": f"₹{eg:,.0f}",
+                                "PF (12%)": f"₹{pf_v:,.0f}",
+                                "ESIC (0.75%)": f"₹{esic_v:,.0f}",
+                                "Net In-Hand (₹)": f"₹{net_v:,.0f}",
+                            })
+                            site_workers_meta.append({
+                                "emp_id": ln.get("employee_code"),
+                                "emp_name": ln.get("full_name"),
+                                "designation": ln.get("designation") or "FITTER",
+                                "department": ln.get("department") or active_scode,
+                                "site": active_scode,
+                                "doj": "",
+                                "bank_acc": ln.get("account_no") or "",
+                                "uan": ln.get("uan_no") or "",
+                                "esic": ln.get("esic_ip_no") or "",
+                                "days_in_month": 27,
+                                "days_worked": ln.get("paid_days") or 0,
+                                "basic": float(ln.get("earn_basic") or 0.0),
+                                "hra": float(ln.get("earn_hra") or 0.0),
+                                "bonus": float(ln.get("earn_bonus") or 0.0),
+                                "leave": float(ln.get("earn_leave") or 0.0),
+                                "allowance": float(ln.get("earn_other") or 0.0),
+                                "ot": float(ln.get("ot_pay") or 0.0),
+                                "pf": pf_v,
+                                "pt": float(ln.get("pt_ded") or 0.0),
+                                "esic_emp": esic_v,
+                                "esic_employer": float(ln.get("esic_empr") or 0.0),
+                                "pf_employer": float(ln.get("pf_empr") or 0.0),
+                                "advance": float(ln.get("advance_ded") or 0.0),
+                                "tds": float(ln.get("other_ded_total") or 0.0),
+                            })
+                if not cloud_payroll_used and _t3_snap.get("employees"):
+                    for b in _t3_snap["employees"]:
+                        p = b.get("profile") or b
+                        if str(p.get("lifecycle_status") or "ACTIVE").upper() in ("EXITED", "INACTIVE"):
+                            continue
+                        if _t3_cid and p.get("client_id") != _t3_cid:
+                            continue
+                        if _t3_sid and p.get("site_id") != _t3_sid:
+                            continue
+                        norm_wf = "STAFF" if str(p.get("manpower_type") or "").upper() == "STAFF" else "MANPOWER"
+                        if _wf in ("MANPOWER", "STAFF") and norm_wf != _wf:
+                            continue
+                        sal = b.get("salary") or b
+                        g = float(sal.get("gross_salary") or p.get("gross_salary") or 0.0)
+                        b_val = float(sal.get("basic_vda") or sal.get("basic") or round(g * 0.50))
+                        pf_v = round(min(b_val, 15000.0) * 0.12)
+                        esic_v = round(g * 0.0075, 2) if 0 < g <= 21000 else 0.0
+                        pt_v = 200.0 if g >= 12000 else 0.0
+                        n = max(0.0, g - (pf_v + esic_v + pt_v))
+                        tot_gross += g
+                        tot_pf += pf_v
+                        tot_esic += esic_v
+                        tot_net += n
+                        worker_summary.append({
+                            "Emp Code": p.get("employee_code"),
+                            "Employee Name": p.get("full_name"),
+                            "Track": norm_wf,
+                            "Paid Days": "Live Roster",
+                            "Gross (₹)": f"₹{g:,.0f}",
+                            "PF (12%)": f"₹{pf_v:,.0f}",
+                            "ESIC (0.75%)": f"₹{esic_v:,.0f}",
+                            "Est Net (₹)": f"₹{n:,.0f}",
+                        })
+        except Exception:
+            worker_summary = []
+
+        if not worker_summary:
+            site_workers = get_employees_by_site(selected_site, status="active")
+            if not site_workers:
+                site_workers = list(load_employees().values())
+            for w in site_workers:
+                g = float(w.get("gross_salary", 28000.0))
+                b = max(round(g * 0.50), 13897.0)
+                p = round(b * 0.12)
+                e = round(g * 0.0075, 2) if g <= 21000 else 0.0
+                n = g - (p + e + 200.0)
+                tot_gross += g
+                tot_pf += p
+                tot_esic += e
+                tot_net += n
+                worker_summary.append({
+                    "Punch ID": w.get("punch_id", w.get("emp_id")),
+                    "Employee Name": w.get("name"),
+                    "Designation": w.get("designation"),
+                    "Gross (₹)": f"₹{g:,.0f}",
+                    "Basic (₹)": f"₹{b:,.0f}",
+                    "PF (12%)": f"₹{p:,.0f}",
+                    "ESIC (0.75%)": f"₹{e:,.0f}",
+                    "Net In-Hand (₹)": f"₹{n:,.0f}",
+                })
+
+        st.markdown(
+            f"**Site Workforce ({active_scode} • {active_ym}):** "
+            f"<code>{len(worker_summary)} Employees ({'Saved Cloud Payroll Run' if cloud_payroll_used else 'Live Roster Estimate'})</code>",
+            unsafe_allow_html=True,
+        )
+        st.dataframe(pd.DataFrame(worker_summary), width="stretch", height=240, alt="Site Workforce Monthly Payroll Summary")
+
+        if site_workers_meta:
+            if st.button(f"📦 Generate Bulk Form XIX PDF Slips ZIP ({len(site_workers_meta)} Employees)", type="primary", key="slip_cloud_zip_btn"):
+                import io, zipfile
+                zip_buf = io.BytesIO()
+                with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for item in site_workers_meta:
+                        s_payload = {
+                            "establishment_name": est_name,
+                            "company_address": comp_addr,
+                            "pay_month": active_ym,
+                            **item,
+                        }
+                        pdf_io = generate_salary_slip_pdf(s_payload)
+                        zf.writestr(f"FormXIX_{active_ym}_{item['emp_id']}.pdf", pdf_io.getvalue())
+                st.session_state["slip_cloud_zip_bytes"] = zip_buf.getvalue()
+                st.session_state["slip_cloud_zip_name"] = f"FormXIX_Bulk_{active_scode}_{active_ym}.zip"
+            if st.session_state.get("slip_cloud_zip_bytes"):
+                st.download_button(
+                    "⬇️ Download Bulk Form XIX ZIP",
+                    data=st.session_state["slip_cloud_zip_bytes"],
+                    file_name=st.session_state.get("slip_cloud_zip_name", "FormXIX_Bulk.zip"),
+                    mime="application/zip",
+                    width="stretch",
+                )
+
         # Totals Metric Row
         r1, r2, r3, r4 = st.columns(4)
         r1.metric("Total Monthly Gross Payout", f"₹{tot_gross:,.0f}")
         r2.metric("Total Net Wages (Bank NEFT)", f"₹{tot_net:,.0f}")
         r3.metric("Total EPFO PF ECR", f"₹{tot_pf:,.0f}")
         r4.metric("Total ESIC Contribution", f"₹{tot_esic:,.0f}")
-        
+
         st.markdown("---")
-        
+
         # Push to Monthly Compliance Button
         p_col1, p_col2 = st.columns([1.6, 1])
         with p_col1:
-            push_btn = st.button("📊 Push Payroll Totals to Monthly Compliance Tracker (November 2026)", type="primary", use_container_width=True)
+            push_btn = st.button(f"📊 Push Payroll Totals to Monthly Compliance Tracker ({active_ym})", type="primary", width="stretch")
             if push_btn:
                 comp_data = load_monthly_compliance()
-                m_key = "2026-11"
-                s_key = "MPL-PIPE-01" if "MUNDRA" in selected_site.upper() or "MPL" in selected_site.upper() else "LINDE-SOL-01"
-                
+                m_key = active_ym
+                s_key = active_scode
+
                 if m_key not in comp_data:
                     comp_data[m_key] = {}
                 if s_key not in comp_data[m_key]:
                     comp_data[m_key][s_key] = {}
-                    
+
                 s_rec = comp_data[m_key][s_key]
                 s_rec["wages_disbursement"] = {
                     "status": "completed",
                     "bank_ref": f"NEFT-TSG-{datetime.now().strftime('%Y%m%d')}-091",
                     "date": datetime.today().strftime('%Y-%m-%d'),
-                    "amount": round(tot_net if tot_net > 0 else 2845000),
-                    "notes": f"Bank wage disbursement for {len(site_workers)} workers auto-synced from Payroll Terminal"
+                    "amount": round(tot_net),
+                    "notes": f"Bank wage disbursement for {len(worker_summary)} workers synced from Payroll Terminal",
                 }
                 s_rec["wage_register_sign"] = {
                     "status": "completed",
-                    "slips_count": len(site_workers),
+                    "slips_count": len(worker_summary),
                     "pe_signatory": "Principal Employer Authorized Signatory",
                     "date": datetime.today().strftime('%Y-%m-%d'),
-                    "notes": "Form XIX Wage Register generated & signed"
+                    "notes": "Form XIX Wage Register generated & signed",
                 }
                 s_rec["pf_ecr"] = {
                     "status": "completed",
                     "trrn": "1012611088912",
-                    "amount": round(tot_pf if tot_pf > 0 else 341400),
+                    "amount": round(tot_pf),
                     "date": datetime.today().strftime('%Y-%m-%d'),
-                    "notes": "Auto-pushed from Payroll Terminal"
+                    "notes": "Auto-pushed from Payroll Terminal",
                 }
                 s_rec["esic_challan"] = {
                     "status": "completed",
                     "challan_no": "03726110998811",
-                    "amount": round(tot_esic if tot_esic > 0 else 113800),
+                    "amount": round(tot_esic),
                     "date": datetime.today().strftime('%Y-%m-%d'),
-                    "notes": "Auto-pushed from Payroll Terminal"
+                    "notes": "Auto-pushed from Payroll Terminal",
                 }
-                
+
                 save_monthly_compliance(comp_data)
-                st.success(f"✅ Success! Pushed ₹{tot_net:,.0f} Net Wages and ₹{tot_pf:,.0f} PF to Monthly Compliance Tracker for site `{s_key}`! Client billing clearance checklist is now updated.")
+                st.success(f"✅ Success! Pushed ₹{tot_net:,.0f} Net Wages and ₹{tot_pf:,.0f} PF to Monthly Compliance Tracker for site `{s_key}`!")
         
         with p_col2:
             st.info("💡 Pushing payroll automatically synchronizes the 7-Step Monthly Compliance Checklist for client bill release (Adani MPL / Linde).")

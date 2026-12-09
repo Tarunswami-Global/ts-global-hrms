@@ -72,11 +72,14 @@ def build_master_attendance_workbook(
     daily_rows: list,
     leave_balances: list,
     site_name: str = "MPL",
-    monthly_working_days: int = 26,
+    monthly_working_days: int | None = None,
     company_name: str = "AAIKRUPA INFRATECH PVT LTD",
 ) -> bytes:
     """Builds a 5-sheet styled .xlsx workbook matching the AAIKRUPA INFRATECH master template."""
     days_in_month = calendar.monthrange(year, month)[1]
+    if monthly_working_days is None:
+        sundays = sum(1 for d in range(1, days_in_month + 1) if datetime(year, month, d).weekday() == 6)
+        monthly_working_days = max(1, days_in_month - sundays)
     daily_map = {}
     for r in daily_rows:
         daily_map.setdefault(r["employee_id"], {})[r["attendance_date"]] = r
@@ -190,7 +193,7 @@ def build_master_attendance_workbook(
         if emp.get("employee_category") == "STAFF":
             paid_days = max(0.0, monthly_working_days - absent - half_day * 0.5)
         else:
-            paid_days = present + wop + holiday + on_leave + half_day * 0.5
+            paid_days = present + holiday + on_leave + half_day * 0.5
 
         closing_bal = max(0.0, bal["el_open"] - bal["el_used"])
         ot_hrs = round(ot_minutes / 60.0, 2)

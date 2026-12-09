@@ -453,16 +453,111 @@ def load_page_config():
         }}
 
         [data-testid="stHeader"] {{
-            background: rgba(248, 250, 252, 0.90) !important;
-            backdrop-filter: blur(8px) !important;
-            border-bottom: 1px solid var(--border-light) !important;
-            height: 3.1rem !important;
+            background: transparent !important;
+            border-bottom: none !important;
+            height: 2.2rem !important;
+            pointer-events: none !important;
+            overflow: visible !important;
+        }}
+        [data-testid="stHeader"] button,
+        [data-testid="stHeader"] a,
+        [data-testid="stStatusWidget"],
+        [data-testid="stStatusWidget"] * {{
+            pointer-events: auto !important;
+        }}
+        [data-testid="stAppDeployButton"],
+        [data-testid="stToolbarActions"] {{
+            display: none !important;
+        }}
+
+        /* Global Advance Backend Processing Cursor + Top Sweep Bar + Floating Spinner Pill */
+        [data-testid="stApp"][data-test-script-state="running"],
+        [data-testid="stApp"][data-test-script-state="running"] * {{
+            cursor: progress !important;
+        }}
+        @keyframes tsProgressSweep {{
+            0% {{ transform: translateX(-100%); }}
+            100% {{ transform: translateX(300%); }}
+        }}
+        @keyframes tsDualSpin {{
+            0% {{ transform: rotate(0deg); }}
+            100% {{ transform: rotate(360deg); }}
+        }}
+        body:has([data-testid="stApp"][data-test-script-state="running"])::before {{
+            content: "";
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 35%;
+            height: 3.5px;
+            z-index: 999999;
+            background: linear-gradient(90deg, #0072CE 0%, #38BDF8 55%, #F57C00 100%);
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+            border-radius: 999px;
+            animation: tsProgressSweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+            pointer-events: none;
+        }}
+        [data-testid="stApp"][data-test-script-state="running"] [data-testid="stStatusWidget"] {{
+            position: fixed !important;
+            top: 12px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 999998 !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 7px 16px !important;
+            border-radius: 999px !important;
+            background: rgba(15, 23, 42, 0.92) !important;
+            backdrop-filter: blur(10px) !important;
+            border: 1px solid rgba(56, 189, 248, 0.45) !important;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28), 0 0 0 3px rgba(0, 114, 206, 0.14) !important;
+        }}
+        [data-testid="stStatusWidgetRunningIcon"] {{
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 18px !important;
+            height: 18px !important;
+            position: relative !important;
+        }}
+        [data-testid="stStatusWidgetRunningIcon"] svg,
+        [data-testid="stStatusWidgetRunningIcon"] img {{
+            display: none !important;
+        }}
+        [data-testid="stStatusWidgetRunningIcon"]::before {{
+            content: "";
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2.5px solid rgba(56, 189, 248, 0.25);
+            border-top-color: #38BDF8;
+            border-right-color: #F57C00;
+            animation: tsDualSpin 0.7s linear infinite;
+            display: block;
+        }}
+        [data-testid="stStatusWidget"] label,
+        [data-testid="stStatusWidget"] span {{
+            color: #F8FAFC !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.2px !important;
+        }}
+        [data-testid="stStatusWidget"] button {{
+            background: rgba(239, 68, 68, 0.18) !important;
+            color: #FCA5A5 !important;
+            border: 1px solid rgba(239, 68, 68, 0.4) !important;
+            border-radius: 999px !important;
+            padding: 2px 9px !important;
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            min-height: 22px !important;
         }}
 
         [data-testid="stMainBlockContainer"],
         .main .block-container {{
-            padding-top: 3.8rem !important;
-            padding-bottom: 5rem !important;
+            padding-top: 1.15rem !important;
+            padding-bottom: 4rem !important;
             padding-left: 2rem !important;
             padding-right: 2rem !important;
             max-width: 1420px !important;
@@ -485,18 +580,18 @@ def load_page_config():
             font-weight: 600 !important;
             font-size: 12px !important;
         }}
+        /* Sidebar Navigation Buttons (Catchy Blue-Slate SaaS Jump Menu) */
         [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
-            gap: 0.38rem !important;
+            gap: 0.24rem !important;
         }}
-
-        /* Sidebar Navigation Buttons */
         [data-testid="stSidebar"] .stButton > button {{
             transition: all 0.16s ease !important;
             text-align: left !important;
             justify-content: flex-start !important;
-            font-size: 12.5px !important;
-            padding: 9px 11px !important;
-            min-height: 42px !important;
+            font-size: 12.8px !important;
+            padding: 7px 11px !important;
+            min-height: 36px !important;
+            border-radius: 8px !important;
             white-space: nowrap !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
@@ -515,49 +610,89 @@ def load_page_config():
             box-shadow: none !important;
         }}
 
-        /* ACTIVE NAV ITEM: Brand Orange Pill */
+        /* ACTIVE JUMP MENU GROUP: Catchy Blue Pill */
         [data-testid="stSidebar"] .stButton > button[kind="primary"],
         [data-testid="stSidebar"] button[data-testid="baseButton-primary"] {{
-            background: var(--brand-orange) !important;
-            color: var(--text-dark) !important;
+            background: linear-gradient(135deg, var(--brand-blue) 0%, var(--brand-blue-dark) 100%) !important;
+            color: #FFFFFF !important;
             font-weight: 700 !important;
-            border-radius: 10px !important;
-            border: none !important;
-            box-shadow: 0 4px 12px rgba(245, 124, 0, 0.32) !important;
+            border: 1px solid rgba(56, 189, 248, 0.35) !important;
+            box-shadow: 0 3px 10px rgba(0, 114, 206, 0.28) !important;
         }}
         [data-testid="stSidebar"] .stButton > button[kind="primary"] p,
         [data-testid="stSidebar"] button[data-testid="baseButton-primary"] p {{
-            color: var(--text-dark) !important;
+            color: #FFFFFF !important;
             font-weight: 700 !important;
         }}
         [data-testid="stSidebar"] .stButton > button[kind="primary"]:hover,
         [data-testid="stSidebar"] button[data-testid="baseButton-primary"]:hover {{
-            background: var(--brand-orange-hover) !important;
-            color: #FFFFFF !important;
-        }}
-        [data-testid="stSidebar"] .stButton > button[kind="primary"]:hover p,
-        [data-testid="stSidebar"] button[data-testid="baseButton-primary"]:hover p {{
+            background: linear-gradient(135deg, #0A84E3 0%, var(--brand-blue) 100%) !important;
             color: #FFFFFF !important;
         }}
 
-        /* INACTIVE NAV ITEMS */
+        /* INACTIVE GROUP ITEMS */
         [data-testid="stSidebar"] .stButton > button[kind="secondary"],
         [data-testid="stSidebar"] button[data-testid="baseButton-secondary"] {{
             background: transparent !important;
             color: #CBD5E1 !important;
-            font-weight: 500 !important;
-            border-radius: 10px !important;
+            font-weight: 600 !important;
             border: 1px solid transparent !important;
         }}
         [data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover,
         [data-testid="stSidebar"] button[data-testid="baseButton-secondary"]:hover {{
-            background: rgba(41, 182, 246, 0.14) !important;
+            background: rgba(56, 189, 248, 0.12) !important;
             color: #FFFFFF !important;
-            border-color: rgba(41, 182, 246, 0.32) !important;
-            transform: translateX(4px) !important;
+            border-color: rgba(56, 189, 248, 0.24) !important;
+            transform: translateX(3px) !important;
+        }}
+
+        /* NESTED SIDEBAR JUMP SUB-ITEMS (st-key-sub_*) */
+        [data-testid="stSidebar"] [class*="st-key-sub_"] {{
+            margin-left: 11px !important;
+            padding-left: 9px !important;
+            border-left: 1.5px solid rgba(148, 163, 184, 0.22) !important;
+        }}
+        [data-testid="stSidebar"] [class*="st-key-sub_"] .stButton > button {{
+            min-height: 30px !important;
+            padding: 4px 10px !important;
+            font-size: 12px !important;
+            border-radius: 7px !important;
+        }}
+        [data-testid="stSidebar"] [class*="st-key-sub_"] .stButton > button[kind="primary"] {{
+            background: rgba(41, 182, 246, 0.16) !important;
+            color: #FFFFFF !important;
+            border: 1px solid rgba(41, 182, 246, 0.38) !important;
+            box-shadow: none !important;
         }}
         [data-testid="stSidebar"] .stButton > button:active {{
-            transform: scale(0.97) !important;
+            transform: scale(0.98) !important;
+        }}
+
+        /* Crisp SaaS Horizontal Tabs for Option-Inside-Option */
+        [data-testid="stTabs"] [role="tablist"] {{
+            gap: 6px !important;
+            border-bottom: 1.5px solid var(--border-light) !important;
+            padding-bottom: 0 !important;
+            margin-bottom: 10px !important;
+        }}
+        [data-testid="stTabs"] button[role="tab"] {{
+            font-size: 12.8px !important;
+            font-weight: 600 !important;
+            color: var(--text-muted) !important;
+            padding: 7px 13px !important;
+            border-radius: 8px 8px 0 0 !important;
+            border-bottom: 2px solid transparent !important;
+            transition: all 0.15s ease !important;
+        }}
+        [data-testid="stTabs"] button[role="tab"]:hover {{
+            color: var(--brand-blue-dark) !important;
+            background: rgba(0, 114, 206, 0.06) !important;
+        }}
+        [data-testid="stTabs"] button[role="tab"][aria-selected="true"] {{
+            color: var(--brand-blue-dark) !important;
+            font-weight: 700 !important;
+            border-bottom: 2.5px solid var(--brand-blue) !important;
+            background: rgba(0, 114, 206, 0.08) !important;
         }}
 
         /* Global Snappy GPU Animations */
@@ -666,7 +801,7 @@ def load_page_config():
         /* Modern Enterprise Top Header */
         .main-header {{
             background: var(--bg-main);
-            padding: 16px 22px;
+            padding: 13px 20px;
             border-radius: 14px;
             color: var(--text-dark);
             box-shadow: 0 2px 8px rgba(30, 41, 59, 0.05);
@@ -675,8 +810,8 @@ def load_page_config():
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 14px;
-            margin-bottom: 18px;
+            gap: 12px;
+            margin-bottom: 12px;
             animation: headerSlideIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
 
@@ -901,29 +1036,29 @@ def load_page_config():
             transform: translateY(-1px) !important;
         }}
 
-        /* Stylish Animated Hub Launcher Boxes */
+        /* Compact Standard SaaS Hub Launcher Tiles */
         .hub-tile {{
             background: var(--bg-main);
-            border: 1.5px solid var(--border-light);
+            border: 1px solid var(--border-light);
             border-bottom: none;
-            border-radius: 16px 16px 0 0;
-            padding: 22px 22px 18px 22px;
-            min-height: 178px;
+            border-radius: 9px 9px 0 0;
+            padding: 10px 12px 8px 12px;
+            min-height: 48px;
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
+            justify-content: center;
             position: relative;
             overflow: hidden;
-            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.22s ease;
-            animation: cardFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+            animation: cardFadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         .hub-tile::after {{
             content: "";
             position: absolute;
             inset: 0;
-            background: radial-gradient(circle at top right, rgba(41, 182, 246, 0.10), transparent 60%);
+            background: radial-gradient(circle at top right, rgba(41, 182, 246, 0.08), transparent 60%);
             opacity: 0;
-            transition: opacity 0.22s ease;
+            transition: opacity 0.2s ease;
             pointer-events: none;
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .hub-tile::after {{
@@ -933,65 +1068,52 @@ def load_page_config():
             content: "";
             position: absolute;
             top: 0; left: 0; right: 0;
-            height: 4px;
+            height: 3px;
             background: var(--tile-accent, var(--brand-blue));
-            transition: height 0.20s ease;
+            transition: height 0.18s ease;
         }}
         .hub-delay-0 {{ animation-delay: 0.02s; }}
-        .hub-delay-1 {{ animation-delay: 0.05s; }}
-        .hub-delay-2 {{ animation-delay: 0.08s; }}
-        .hub-delay-3 {{ animation-delay: 0.11s; }}
-        .hub-delay-4 {{ animation-delay: 0.14s; }}
-        .hub-delay-5 {{ animation-delay: 0.17s; }}
-        .hub-delay-6 {{ animation-delay: 0.20s; }}
+        .hub-delay-1 {{ animation-delay: 0.04s; }}
+        .hub-delay-2 {{ animation-delay: 0.06s; }}
+        .hub-delay-3 {{ animation-delay: 0.08s; }}
+        .hub-delay-4 {{ animation-delay: 0.10s; }}
+        .hub-delay-5 {{ animation-delay: 0.12s; }}
+        .hub-delay-6 {{ animation-delay: 0.14s; }}
 
         .hub-tile-top {{
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            margin-bottom: 14px;
+            gap: 8px;
+            margin-bottom: 0;
         }}
         .hub-icon {{
-            width: 48px;
-            height: 48px;
-            border-radius: 13px;
+            width: 30px;
+            height: 30px;
+            border-radius: 7px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 23px;
+            font-size: 15px;
             flex-shrink: 0;
-            background: var(--tile-icon-bg, rgba(0, 114, 206, 0.10));
-            border: 1px solid var(--tile-icon-border, rgba(0, 114, 206, 0.22));
-            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+            background: var(--tile-icon-bg, rgba(0, 114, 206, 0.08));
+            border: 1px solid var(--tile-icon-border, rgba(0, 114, 206, 0.18));
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
         }}
         .hub-badge {{
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 700;
-            padding: 4px 10px;
-            border-radius: 20px;
+            padding: 2px 8px;
+            border-radius: 999px;
             background: var(--bg-light);
             color: var(--brand-blue-dark);
             border: 1px solid var(--border-light);
             white-space: nowrap;
         }}
-        .hub-title {{
-            font-size: 16.5px;
-            font-weight: 800;
-            color: var(--text-dark);
-            margin: 0 0 6px 0;
-            letter-spacing: -0.25px;
-        }}
-        .hub-desc {{
-            font-size: 12.8px;
-            color: var(--text-muted);
-            line-height: 1.5;
-            margin: 0;
-        }}
 
         [data-testid="stColumn"]:has(.hub-tile) {{
-            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-            margin-bottom: 10px;
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            margin-bottom: 6px;
         }}
         [data-testid="stColumn"]:has(.hub-tile) [data-testid="stVerticalBlock"] {{
             gap: 0 !important;
@@ -1000,36 +1122,37 @@ def load_page_config():
             margin-bottom: 0 !important;
         }}
         [data-testid="stColumn"]:has(.hub-tile) .stButton > button {{
-            border-radius: 0 0 16px 16px !important;
-            border: 1.5px solid var(--border-light) !important;
+            border-radius: 0 0 9px 9px !important;
+            border: 1px solid var(--border-light) !important;
             border-top: 1px solid var(--border-light) !important;
             background: var(--bg-light) !important;
-            color: var(--brand-blue-dark) !important;
+            color: var(--text-dark) !important;
             font-weight: 700 !important;
             font-size: 13px !important;
-            padding: 11px 18px !important;
-            box-shadow: 0 4px 12px rgba(30, 41, 59, 0.04) !important;
-            transition: all 0.25s ease !important;
-            animation: cardFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+            min-height: 40px !important;
+            padding: 8px 12px !important;
+            box-shadow: 0 1px 4px rgba(30, 41, 59, 0.03) !important;
+            transition: all 0.18s ease !important;
+            animation: cardFadeUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover {{
-            transform: translateY(-6px);
+            transform: translateY(-3px);
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .hub-tile {{
             border-color: var(--brand-blue);
-            box-shadow: 0 14px 28px rgba(0, 114, 206, 0.13);
+            box-shadow: 0 8px 18px rgba(0, 114, 206, 0.10);
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .hub-tile::before {{
-            height: 6px;
+            height: 4px;
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .hub-icon {{
-            transform: scale(1.12) rotate(-4deg);
+            transform: scale(1.06);
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .stButton > button {{
             background: linear-gradient(135deg, var(--brand-blue) 0%, var(--brand-blue-dark) 100%) !important;
             color: #FFFFFF !important;
             border-color: var(--brand-blue) !important;
-            box-shadow: 0 12px 24px rgba(0, 114, 206, 0.22) !important;
+            box-shadow: 0 6px 14px rgba(0, 114, 206, 0.18) !important;
         }}
         [data-testid="stColumn"]:has(.hub-tile):hover .stButton > button p {{
             color: #FFFFFF !important;

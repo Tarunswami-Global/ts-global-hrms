@@ -55,14 +55,14 @@
     }
   ],
   "smart_office_sync": {
-    "api_state": "SYNCED",
+    "api_state": "ERROR",
     "api_endpoint": "http://103.145.9.201:89/api/v2/WebAPI/GetDeviceLogs",
     "sql_server": "Supabase Postgres (ykrminwwcxpijgdiookw)",
-    "last_api_sync": "05 Dec 2026, 06:30 PM",
-    "last_sql_update": "05 Dec 2026, 06:30 PM",
-    "last_punch_count": 716,
+    "last_api_sync": "09 Dec 2026, 03:00 PM",
+    "last_sql_update": "09 Dec 2026, 03:00 PM",
+    "last_punch_count": 0,
     "unmapped_punches": 0,
-    "last_error": "",
-    "live_present_68": 1
+    "last_error": "Signal timed out.",
+    "live_present_68": 0
   }
 }

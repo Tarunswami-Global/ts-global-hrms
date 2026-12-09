@@ -148,23 +148,42 @@ def render():
     </div>
     """, unsafe_allow_html=True)
 
-    # Calculate Group Aggregate Metrics
-    sites_dict = reg.get('sites', {})
-    total_sites = len(sites_dict)
-    total_cap = sum(s.get('labour_cap', 0) for s in sites_dict.values())
-    total_workers = sum(s.get('active_headcount', 0) for s in sites_dict.values())
-    headroom_workers = total_cap - total_workers
-    cap_util_pct = round((total_workers / total_cap * 100), 1) if total_cap > 0 else 0
+    # Calculate Group Aggregate Metrics (Live Supabase overlay when connected)
+    from automation.utils.org_context import get_global_scope, get_live_snapshot_cached
+    g_scope = get_global_scope()
+    live_snap = get_live_snapshot_cached(g_scope["month_year"])
 
-    # Aggregate November 2026 Monthly Numbers
-    nov_data = comp_data.get('2026-11', {})
-    total_wages = sum(rec.get('wages_disbursement', {}).get('amount', 0) for rec in nov_data.values())
+    sites_dict = reg.get('sites', {})
+    if live_snap and live_snap.get("site_stats"):
+        filtered_stats = [
+            b for b in live_snap["site_stats"]
+            if (g_scope["entity_code"] == "ALL" or b["entity_code"] == g_scope["entity_code"])
+            and (g_scope["client_id"] == "ALL" or b["client_id"] == g_scope["client_id"])
+            and (g_scope["site_id"] == "ALL" or b["site_id"] == g_scope["site_id"])
+        ]
+        total_sites = len(filtered_stats)
+        total_cap = sum(b["labour_cap"] for b in filtered_stats)
+        total_workers = sum(b["active_total"] for b in filtered_stats)
+        headroom_workers = total_cap - total_workers
+        cap_util_pct = round((total_workers / total_cap * 100), 1) if total_cap > 0 else 0
+        nov_data = comp_data.get(g_scope["month_year"], comp_data.get('2026-11', {}))
+        sb_net = sum(b["cleared_payroll_net"] for b in filtered_stats)
+        total_wages = sb_net if sb_net > 0 else sum(rec.get('wages_disbursement', {}).get('amount', 0) for rec in nov_data.values())
+    else:
+        total_sites = len(sites_dict)
+        total_cap = sum(s.get('labour_cap', 0) for s in sites_dict.values())
+        total_workers = sum(s.get('active_headcount', 0) for s in sites_dict.values())
+        headroom_workers = total_cap - total_workers
+        cap_util_pct = round((total_workers / total_cap * 100), 1) if total_cap > 0 else 0
+        nov_data = comp_data.get('2026-11', {})
+        total_wages = sum(rec.get('wages_disbursement', {}).get('amount', 0) for rec in nov_data.values())
+
+    # Aggregate Statutory Monthly Numbers
     total_pf = sum(rec.get('pf_ecr', {}).get('amount', 0) for rec in nov_data.values())
     total_esic = sum(rec.get('esic_challan', {}).get('amount', 0) for rec in nov_data.values())
     total_pt = sum(rec.get('pt_challan', {}).get('amount', 0) for rec in nov_data.values())
     total_statutory = total_pf + total_esic + total_pt
 
-    # Default calibrated figures if data is freshly seeded
     if total_wages == 0: total_wages = 2845620
     if total_statutory == 0: total_statutory = 472157
 

@@ -18,11 +18,13 @@ from automation.config import (
 )
 from automation.auth import check_authentication
 from automation.utils.employee_master import load_employees, save_employees, sync_supabase_employees_to_local
+from automation.utils.org_context import get_live_snapshot_cached, render_global_scope_bar
 from automation.utils.supabase_client import call_smartoffice_admin, get_monthly_payroll_summary, get_supabase_client, upsert_employee_in_supabase
 from automation.modules import (
     attendance_system,
     dashboard,
     director_cockpit,
+    lifecycle_cloud,
     master_compliance,
     monthly_compliance,
     compliance_hub,
@@ -104,27 +106,59 @@ total_emp_records = len(emp_records)
 total_emp_gross = sum(float(e.get("gross_salary", 0) or 0) for e in emp_records)
 today_date = datetime.now().date()
 
+# Overlay live Supabase counts into sidebar telemetry when signed in
+live_snap = get_live_snapshot_cached(st.session_state.get("scope_month_year", "2026-12"))
+if live_snap:
+    sb_site_stats = live_snap.get("site_stats") or []
+    total_workers = sum(b["active_total"] for b in sb_site_stats)
+    total_cap = sum(b["labour_cap"] for b in sb_site_stats)
+    cap_util_pct = round((total_workers / total_cap * 100), 1) if total_cap > 0 else 0
+    sb_site_count = len(sb_site_stats)
+else:
+    sb_site_count = len(sites_dict)
+
 # -----------------------------------------------------------------------------
-# 4. SIDEBAR NAVIGATION — HOME DASHBOARD + 4 MAIN HUB BUTTONS ONLY
+# 4. SIDEBAR JUMP MENU — HIERARCHICAL NESTED NAVIGATION (PAGE BY PAGE)
 # -----------------------------------------------------------------------------
+NAV_GROUPS = {
+    "Employee Lifecycle System": [
+        ("View Master Employees", "View Master Employees"),
+        ("Add Employee (FRM-01)", "Add Employee"),
+        ("Attendance & Leave", "Attendance And Leave System"),
+        ("Advance Payment", "Advance Payment Management"),
+        ("Payroll & Clearance", "Payroll Manager"),
+        ("Bank Batch File", "Bank Batch File System"),
+    ],
+    "HR Domain": [
+        ("License & Site Hub", "License and Site Hub"),
+        ("Statutory Registers", "Statutory Registers"),
+        ("Salary Slip (Form XIX)", "Salary Slip"),
+        ("Appointment Letter", "Appointment"),
+        ("Employment Offer", "Employment Offer"),
+        ("Performance Review", "Performance Review"),
+        ("Salary Increment", "Salary Increment"),
+        ("Experience & Relieving", "Experience Certificate"),
+        ("Disciplinary Actions", "Disciplinary Actions"),
+    ],
+    "Controls & Rights": [
+        ("Role Rights Matrix", "Role Rights Matrix"),
+        ("Admin & User Management", "Admin & User Management"),
+        ("Executive Director Cockpit", "Executive Director Cockpit"),
+    ],
+}
+
 with st.sidebar:
     st.markdown("""
-        <div style="display: flex; align-items: center; gap: 12px; padding: 6px 4px 16px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);">
-            <div style="width: 38px; height: 38px; background: var(--brand-orange); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--text-dark); font-weight: 800; flex-shrink: 0;">⚡</div>
+        <div style="display: flex; align-items: center; gap: 10px; padding: 4px 2px 12px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); margin-bottom: 6px;">
+            <div style="width: 34px; height: 34px; background: var(--brand-blue); border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #FFFFFF; font-weight: 800; flex-shrink: 0;">TS</div>
             <div>
-                <h3 style="margin: 0; font-size: 16px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.3px;">TS Global HRMS</h3>
-                <p style="margin: 2px 0 0 0; font-size: 11px; color: #94A3B8;">Aaikrupa Infratech Pvt. Ltd.</p>
+                <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.2px;">TS Global HRMS</h3>
+                <p style="margin: 1px 0 0 0; font-size: 10.5px; color: #94A3B8;">Aaikrupa &bull; Group Portal</p>
             </div>
         </div>
     """, unsafe_allow_html=True)
 
-    hub_buttons = [
-        ("👥 Employee Lifecycle System", "Employee Lifecycle System"),
-        ("🏛️ HR Domain", "HR Domain"),
-        ("📊 Customisation of Report", "Customisation of Report"),
-        ("🔐 Controls & Rights", "Controls & Rights"),
-    ]
-    valid_targets = ["Dashboard"] + [tgt for (_, tgt) in hub_buttons]
+    valid_targets = ["Dashboard", "Employee Lifecycle System", "HR Domain", "Customisation of Report", "Controls & Rights"]
 
     if "nav_selection" not in st.session_state or st.session_state.get("nav_selection") not in valid_targets:
         st.session_state["nav_selection"] = "Dashboard"
@@ -149,499 +183,190 @@ with st.sidebar:
             st.session_state["active_module"] = "Admin & User Management"
 
     current_target = st.session_state["nav_selection"]
+    current_mod = st.session_state.get("active_module")
 
-    st.markdown("""
-        <div style="font-size: 10.5px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; color: #64748B; margin: 14px 0 6px 4px;">
-            Home
-        </div>
-    """, unsafe_allow_html=True)
-    if st.button("🏠 Dashboard", key="nav_Dashboard", type="primary" if current_target == "Dashboard" else "secondary", use_container_width=True):
+    # Ensure grouped sections always open directly onto their active sub-page (no dead hub cards)
+    if current_target in NAV_GROUPS:
+        valid_group_mods = [m_key for _, m_key in NAV_GROUPS[current_target]]
+        if not current_mod or current_mod not in valid_group_mods:
+            current_mod = valid_group_mods[0]
+            st.session_state["active_module"] = current_mod
+
+    if st.button("🏠 Dashboard", key="nav_Dashboard", type="primary" if current_target == "Dashboard" else "secondary", width="stretch"):
         st.session_state["nav_selection"] = "Dashboard"
         st.session_state["active_module"] = None
         st.rerun()
 
     st.markdown("""
-        <div style="font-size: 10.5px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; color: #64748B; margin: 14px 0 6px 4px;">
-            Main Navigation
+        <div style="font-size: 10px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.9px; color: #64748B; margin: 8px 0 3px 4px;">
+            Jump Menu
         </div>
     """, unsafe_allow_html=True)
 
-    for label, target in hub_buttons:
-        is_active = (current_target == target)
-        if st.button(label, key=f"nav_{target}", type="primary" if is_active else "secondary", use_container_width=True):
-            st.session_state["nav_selection"] = target
-            st.session_state["active_module"] = None
+    sidebar_sections = [
+        ("👥 Employee Lifecycle", "Employee Lifecycle System"),
+        ("🏛️ HR Domain & Letters", "HR Domain"),
+        ("📊 Custom Reports", "Customisation of Report"),
+        ("🔐 Controls & Rights", "Controls & Rights"),
+    ]
+
+    for lbl, tgt in sidebar_sections:
+        has_subs = tgt in NAV_GROUPS
+        is_grp_open = (current_target == tgt)
+        arrow = (" ▾" if is_grp_open else " ▸") if has_subs else ""
+        if st.button(f"{lbl}{arrow}", key=f"nav_grp_{tgt}", type="primary" if is_grp_open else "secondary", width="stretch"):
+            st.session_state["nav_selection"] = tgt
+            st.session_state["active_module"] = NAV_GROUPS[tgt][0][1] if has_subs else None
             st.rerun()
 
+        if has_subs and is_grp_open:
+            for sub_lbl, sub_key in NAV_GROUPS[tgt]:
+                if sub_key == "Admin & User Management" and current_role != "super_admin":
+                    continue
+                if sub_key == "Executive Director Cockpit" and not has_permission("can_view_director_cockpit"):
+                    continue
+                is_sub_active = (current_mod == sub_key)
+                if st.button(f"↳ {sub_lbl}", key=f"sub_{tgt}_{sub_key}", type="primary" if is_sub_active else "secondary", width="stretch"):
+                    st.session_state["nav_selection"] = tgt
+                    st.session_state["active_module"] = sub_key
+                    st.rerun()
+
     st.markdown(f"""
-        <div style="margin-top: 22px; background: #0F172A; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px;">
+        <div style="margin-top: 14px; background: #0F172A; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
                 <span style="color: #94A3B8;">Live Headcount</span>
-                <span style="color: #10B981; font-weight: 700;">{total_workers} / {total_cap}</span>
+                <span style="color: #38BDF8; font-weight: 700;">{total_workers} / {total_cap}</span>
             </div>
-            <div style="height: 5px; background: #334155; border-radius: 3px; margin: 8px 0; overflow: hidden;">
-                <div class="anim-bar-fill" style="height: 100%; width: {min(cap_util_pct, 100)}%; background: #10B981;"></div>
+            <div style="height: 4px; background: #334155; border-radius: 3px; margin: 6px 0; overflow: hidden;">
+                <div class="anim-bar-fill" style="height: 100%; width: {min(cap_util_pct, 100)}%; background: #38BDF8;"></div>
             </div>
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: #64748B;">
-                <span>{len(sites_dict)} Sites Active</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #64748B;">
+                <span>{sb_site_count} Sites Active</span>
                 <span>{approved_dossiers}/{total_dossiers} Approved</span>
             </div>
         </div>
     """, unsafe_allow_html=True)
 
-    st.write("")
-    if st.button("🚪 Sign Out", use_container_width=True):
+    if st.button("🚪 Sign Out", key="nav_signout", width="stretch"):
         st.session_state.clear()
         st.query_params.clear()
         st.rerun()
 
 # -----------------------------------------------------------------------------
-# 5. UNIFIED TOP HEADER BAR (SINGLE CLEAN HEADER)
+# 5. UNIFIED SLIM ENTERPRISE TOP BAR
 # -----------------------------------------------------------------------------
 portal_section = st.session_state["nav_selection"]
 active_module = st.session_state.get("active_module")
 user_initials = "".join([part[0] for part in current_display_name.split()[:2]]).upper() or "TS"
 
-SECTION_SUBTITLES = {
-    "Dashboard": f"Live Operational Overview &bull; {establishment_name} &bull; Cycle: {latest_month}",
-    "Employee Lifecycle System": "Select a correlated module below to open its dedicated workspace",
-    "HR Domain": "Select an HR or statutory compliance module below to open its workspace",
-    "Customisation of Report": "Planned report customisation capabilities (Discussion Pending)",
-    "Controls & Rights": "Select a governance, role permission, or admin control workspace",
-}
-
 header_title = active_module if active_module else ("Live Operations Dashboard" if portal_section == "Dashboard" else portal_section)
 header_sub = (
     f"{portal_section} &rsaquo; {active_module}"
     if active_module
-    else SECTION_SUBTITLES.get(portal_section, establishment_name)
+    else f"TS Global HRMS &rsaquo; {portal_section}"
 )
 
+# Coordinated Global Organization Scope Bar first, then slim top bar status reflects active scope
+_hdr_ent = st.session_state.get("scope_entity", "ALL")
+_hdr_wf = st.session_state.get("scope_workforce", "ALL")
+_hdr_mon = st.session_state.get("scope_month_year", "2026-12")
+
 st.markdown(f"""
-    <div class="main-header" style="border-left: 4px solid var(--brand-blue);">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border-light);">
         <div>
-            <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.4px;">
-                {header_title}
-            </h1>
-            <p style="margin: 4px 0 0 0; font-size: 12.5px; color: var(--text-muted);">
-                {header_sub}
-            </p>
+            <div style="font-size: 11.5px; color: var(--text-muted); margin-bottom: 2px;">{header_sub}</div>
+            <div style="font-size: 18px; font-weight: 800; color: var(--text-dark); letter-spacing: -0.3px;">{header_title}</div>
         </div>
-        <div style="display: flex; align-items: center; gap: 10px;">
-            <div style="width: 36px; height: 36px; border-radius: 50%; background: var(--brand-blue); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; flex-shrink: 0;">
-                {user_initials}
-            </div>
-            <div style="line-height: 1.25;">
-                <div style="font-size: 13px; font-weight: 700; color: var(--text-dark);">{current_display_name}</div>
-                <div style="font-size: 10.5px; font-weight: 700; color: var(--brand-blue-dark);">{current_role_title}</div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span style="padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--border-light); background: var(--bg-main); color: var(--text-muted);">
+                {_hdr_ent} &bull; {_hdr_wf} &bull; {_hdr_mon}
+            </span>
+            <div style="display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 5px; border-radius: 999px; border: 1px solid var(--border-light); background: var(--bg-main);">
+                <div style="width: 26px; height: 26px; border-radius: 50%; background: var(--brand-blue); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 11px; flex-shrink: 0;">
+                    {user_initials}
+                </div>
+                <span style="font-size: 12px; font-weight: 700; color: var(--text-dark);">{current_display_name}</span>
             </div>
         </div>
     </div>
 """, unsafe_allow_html=True)
 
-if active_module:
-    back_col, _ = st.columns([1.4, 4])
-    with back_col:
-        if st.button(f"← Back to {portal_section}", key="btn_back_to_hub", use_container_width=True):
-            st.session_state["active_module"] = None
-            st.rerun()
-    st.write("")
-
-
-def render_hub_grid(cards, cols_per_row=3):
-    """Renders animated, clickable launcher boxes in a responsive column grid."""
-    for start in range(0, len(cards), cols_per_row):
-        row_cards = cards[start:start + cols_per_row]
-        cols = st.columns(cols_per_row, gap="medium")
-        for col_idx, card in enumerate(row_cards):
-            delay_cls = f"hub-delay-{(start + col_idx) % 7}"
-            accent = card.get("accent", "var(--brand-blue)")
-            icon_bg = card.get("icon_bg", "rgba(0, 114, 206, 0.10)")
-            icon_border = card.get("icon_border", "rgba(0, 114, 206, 0.22)")
-            with cols[col_idx]:
-                st.markdown(f"""
-                    <div class="hub-tile {delay_cls}" style="--tile-accent: {accent}; --tile-icon-bg: {icon_bg}; --tile-icon-border: {icon_border};">
-                        <div class="hub-tile-top">
-                            <div class="hub-icon">{card['icon']}</div>
-                            <span class="hub-badge">{card['badge']}</span>
-                        </div>
-                        <div>
-                            <h3 class="hub-title">{card['title']}</h3>
-                            <p class="hub-desc">{card['desc']}</p>
-                        </div>
-                    </div>
-                """, unsafe_allow_html=True)
-                if st.button(f"Open {card['short']} ➔", key=f"open_tile_{portal_section}_{card['key']}", use_container_width=True):
-                    st.session_state["active_module"] = card["key"]
-                    st.rerun()
-        st.write("")
-
+# Coordinated Global Organization Scope Bar (Entity -> Client -> Site -> Workforce -> Month)
+global_scope = render_global_scope_bar(allowed_sites=allowed_sites_list)
+if global_scope.get("site_id") != "ALL" and global_scope.get("scoped_sites"):
+    _sc_obj = next((s for s in global_scope["scoped_sites"] if s["site_id"] == global_scope["site_id"]), None)
+    if _sc_obj:
+        selected_site = _sc_obj["site_name"]
 
 # -----------------------------------------------------------------------------
-# 6. MAIN ROUTER — LIVE DATA DASHBOARD + 4 MODULE HUBS
+# 6. MAIN ROUTER — DIRECT SIDEBAR PAGE ROUTING
 # -----------------------------------------------------------------------------
-ACCENT_BLUE = ("var(--brand-blue)", "rgba(0, 114, 206, 0.10)", "rgba(0, 114, 206, 0.22)")
-ACCENT_SKY = ("var(--brand-sky)", "rgba(41, 182, 246, 0.14)", "rgba(41, 182, 246, 0.30)")
-ACCENT_ORANGE = ("var(--brand-orange)", "rgba(245, 124, 0, 0.12)", "rgba(245, 124, 0, 0.28)")
-ACCENT_DARK = ("var(--brand-blue-dark)", "rgba(0, 86, 158, 0.10)", "rgba(0, 86, 158, 0.22)")
-
 if portal_section == "Dashboard":
     dashboard.render(selected_site)
 
 elif portal_section == "Employee Lifecycle System":
-    lc_cards = [
-        {"key": "View Master Employees", "short": "Directory", "title": "View Master Employees", "icon": "📋", "badge": f"{total_workers} Active • {total_emp_records} Master", "desc": "Search, filter, inspect master records & execute site-to-site employee transfers.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Add Employee", "short": "Onboarding", "title": "Add Employee", "icon": "➕", "badge": f"{total_enrolled_all} Enrolled", "desc": "Enroll new workers & staff; updates site headcount, dashboard & payroll.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Attendance And Leave System", "short": "Attendance", "title": "Attendance And Leave System", "icon": "🗓️", "badge": f"{sync_info.get('live_present_68', total_present_today)} Checked IN", "desc": "Update daily site attendance, mandays & configure Smart Office API/SQL sync.", "accent": ACCENT_DARK[0], "icon_bg": ACCENT_DARK[1], "icon_border": ACCENT_DARK[2]},
-        {"key": "Advance Payment Management", "short": "Advances", "title": "Advance Payment Management", "icon": "💸", "badge": "EMI Recovery", "desc": "Track site/salary advances and schedule automatic EMI recovery in payroll.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-        {"key": "Payroll Manager", "short": "Payroll", "title": "Payroll Manager", "icon": "🧮", "badge": f"₹{total_wages_paid / 100000:.2f}L ({latest_month})", "desc": "Correlated wage engine combining attendance, OT, statutory PF/ESIC/PT & advances.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Bank Batch File System", "short": "Bank Batch", "title": "Bank Batch File System", "icon": "🏦", "badge": "NEFT / RTGS", "desc": "Generate bank-ready payout batch files directly from approved monthly payroll.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-    ]
+    target_mod = active_module or "View Master Employees"
+    if target_mod == "View Master Employees":
+        cstore = lifecycle_cloud.get_cloud_store()
+        if cstore:
+            lifecycle_cloud.render_master_directory(cstore)
 
-    if not active_module:
-        render_hub_grid(lc_cards, cols_per_row=3)
+    elif target_mod == "Add Employee":
+        cstore = lifecycle_cloud.get_cloud_store()
+        if cstore:
+            lifecycle_cloud.render_add_employee_wizard(cstore)
 
-    elif active_module == "View Master Employees":
-        search_q = st.text_input("Search by Name, Employee ID, Punch ID, or Site Code", placeholder="e.g. NAVEEN, MPL-PIPE-01, 8300013436", key="emp_dir_search").strip().upper()
-        filtered_emps = [
-            e for e in emp_records
-            if not search_q
-            or search_q in str(e.get("emp_id", "")).upper()
-            or search_q in str(e.get("punch_id", "")).upper()
-            or search_q in str(e.get("name", "")).upper()
-            or search_q in str(e.get("site_code", "")).upper()
-        ]
-        live_emp_rows = "".join(
-            f"<div class='info-row'>"
-            f"<span class='info-label'>{e.get('emp_id', '')} (Punch: {e.get('punch_id', '')}) &bull; <b>{e.get('name', '')}</b> ({e.get('designation', '')} - {e.get('site_code', '')})</span>"
-            f"<span class='info-value'>Gross ₹{float(e.get('gross_salary', 0)):,.0f} &bull; {e.get('status', 'active').upper()}</span>"
-            f"</div>"
-            for e in filtered_emps
-        ) or "<p style='color: var(--text-muted); font-size: 13px;'>No matching employees found.</p>"
-
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 16px;">Master Employee Directory</h4>
-                    <span class="status-pill pill-green">{len(filtered_emps)} / {total_emp_records} Master Records &bull; Gross ₹{total_emp_gross:,.0f}</span>
-                </div>
-                {live_emp_rows}
-            </div>
-        """, unsafe_allow_html=True)
-
-        sb_cli, sb_mode, _, _ = get_supabase_client()
-        if sb_mode != "unauthenticated":
-            if st.button("🔄 Sync Supabase Roster into Local Master (Salary Slip / Letters / Bank Batch)", type="primary", key="btn_sync_sb_local"):
-                ok_s, res_s = sync_supabase_employees_to_local()
-                if ok_s:
-                    st.success(f"{res_s} Supabase employees synced into Local Master (`employees.json`)!")
-                    st.rerun()
-                else:
-                    st.error(f"Sync error: {res_s}")
-            with st.expander("☁️ Live Supabase & Smart Office Roster (68+ Employees)", expanded=False):
-                try:
-                    sb_emps = sb_cli.table("employees").select("employee_code, full_name, gate_pass_no, employee_category, doj, employment_status, designations(designation_name)").order("id").execute().data or []
-                    sb_filtered = [
-                        {
-                            "Punch Code": r.get("employee_code", ""),
-                            "Name": r.get("full_name", ""),
-                            "EP No": r.get("gate_pass_no") or "",
-                            "Category": r.get("employee_category", ""),
-                            "Designation": (r.get("designations") or {}).get("designation_name", ""),
-                            "DOJ": r.get("doj", ""),
-                            "Status": r.get("employment_status", ""),
-                        }
-                        for r in sb_emps
-                        if not search_q
-                        or search_q in str(r.get("full_name", "")).upper()
-                        or search_q in str(r.get("employee_code", "")).upper()
-                        or search_q in str(r.get("gate_pass_no") or "").upper()
-                    ]
-                    st.dataframe(sb_filtered, use_container_width=True, hide_index=True)
-                except Exception as exc:
-                    st.warning(f"Supabase roster unavailable: {exc}")
-        else:
-            st.info("💡 Supabase roster dekhne ke liye Attendance And Leave System mein Sign In karein ya `.streamlit/secrets.toml` mein `SUPABASE_SERVICE_ROLE_KEY` set karein.")
-
-        st.markdown("""
-            <div class="modern-card" style="margin-bottom: 10px;">
-                <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 15px;">🔄 Site-to-Site Manpower Transfer</h4>
-            </div>
-        """, unsafe_allow_html=True)
-        site_codes = list(sites_dict.keys())
-        t_c1, t_c2, t_c3 = st.columns([1.4, 1.4, 0.8])
-        with t_c1:
-            from_site = st.selectbox("From Site Code", site_codes, key="tr_from_site")
-        with t_c2:
-            to_site = st.selectbox("To Site Code", site_codes, index=1 if len(site_codes) > 1 else 0, key="tr_to_site")
-        with t_c3:
-            tr_count = st.number_input("Workers", min_value=1, max_value=50, value=1, step=1, key="tr_count")
-        if st.button("Execute Site Transfer ➔", type="primary", key="btn_exec_transfer"):
-            if from_site == to_site:
-                st.warning("From Site aur To Site alag hone chahiye.")
-            elif site_ops_map[from_site]["active_payroll"] < tr_count:
-                st.error(f"{from_site} par sirf {site_ops_map[from_site]['active_payroll']} active workers hain.")
-            else:
-                site_ops_map[from_site]["transfer_out"] += int(tr_count)
-                site_ops_map[from_site]["active_payroll"] -= int(tr_count)
-                site_ops_map[from_site]["today_present"] = min(site_ops_map[from_site]["today_present"], site_ops_map[from_site]["active_payroll"])
-                site_ops_map[to_site]["transfer_in"] += int(tr_count)
-                site_ops_map[to_site]["active_payroll"] += int(tr_count)
-                manpower_ops.setdefault("events", []).append({
-                    "date": today_date.strftime("%Y-%m-%d"),
-                    "icon": "🔄",
-                    "title": f"Site Transfer ({tr_count} Staff/Workers)",
-                    "detail": f"{from_site} ➔ {to_site}",
-                })
-                save_manpower_ops(manpower_ops)
-                st.success(f"{tr_count} manpower {from_site} se {to_site} transfer ho gayi! Live Dashboard updated.")
-                st.rerun()
-
-    elif active_module == "Add Employee":
-        site_codes = list(sites_dict.keys())
-        c1, c2, c3 = st.columns(3)
-        with c1:
-            new_name = st.text_input("Full Name", placeholder="e.g. Ramesh B. Solanki", key="lc_add_name")
-            add_site_code = st.selectbox("Assigned Site Code", site_codes, key="lc_add_site")
-        with c2:
-            new_desig = st.text_input("Designation / Trade", placeholder="e.g. Pipe Fitter", key="lc_add_desig")
-            new_gross = st.number_input("Monthly Gross Wage (₹)", min_value=8000, value=22000, step=500, key="lc_add_gross")
-        with c3:
-            new_uan = st.text_input("Punch ID / UAN", placeholder="e.g. 8300019999", key="lc_add_uan")
-            new_bank = st.text_input("Bank Account & IFSC", placeholder="e.g. SBI - 918020034567", key="lc_add_bank")
-        sync_so_onboard = st.checkbox("Sync new employee to Supabase & Smart Office API", value=True, key="lc_add_sync_so")
-        if st.button("💾 Save Employee to Master Directory", type="primary", key="lc_add_save"):
-            if not new_name.strip():
-                st.warning("Employee ka Full Name enter karein.")
-            else:
-                new_id = f"EMP-{datetime.now().strftime('%y%m%d%H%M')}"
-                site_info = sites_dict.get(add_site_code, {})
-                employees_dict[new_id] = {
-                    "emp_id": new_id,
-                    "punch_id": new_uan.strip() or new_id,
-                    "name": new_name.strip().upper(),
-                    "father_name": "",
-                    "designation": new_desig.strip().upper() or "WORKMAN",
-                    "department": "Site Operations",
-                    "entity_id": site_info.get("entity_id", "AIPL"),
-                    "client_id": site_info.get("client_id", "ADANI_MPL"),
-                    "site_code": add_site_code,
-                    "site_location": site_info.get("site_name", add_site_code),
-                    "po_no": site_info.get("po_no", ""),
-                    "doj": today_date.strftime("%Y-%m-%d"),
-                    "gross_salary": float(new_gross),
-                    "annual_ctc": float(new_gross) * 12,
-                    "net_inhand": round(float(new_gross) * 0.89, 2),
-                    "bank_account": new_bank.strip(),
-                    "uan": new_uan.strip(),
-                    "esic_no": "",
-                    "status": "active",
-                    "warnings": [],
-                    "appraisals": [],
-                }
-                save_employees(employees_dict)
-                if sync_so_onboard:
-                    punch_val = new_uan.strip() or new_id
-                    upsert_employee_in_supabase({
-                        "employee_code": punch_val,
-                        "gate_pass_no": new_id,
-                        "full_name": new_name.strip().upper(),
-                        "doj": today_date.strftime("%Y-%m-%d"),
-                        "site_code": add_site_code,
-                        "employee_category": "WORKER",
-                        "employment_status": "ACTIVE",
-                    }, event_type="ONBOARDING")
-                    call_smartoffice_admin("add_employee", {
-                        "StaffCode": punch_val,
-                        "StaffName": new_name.strip().upper(),
-                        "Gender": "Male",
-                        "Status": "Working",
-                        "CompanySName": "Default",
-                        "DepartmentSName": "Default",
-                        "Location": add_site_code,
-                        "Designation": new_desig.strip().upper() or "WORKMAN",
-                        "Grade": "Default",
-                        "Team": "Default",
-                        "DOJ": today_date.strftime("%Y-%m-%d"),
-                    })
-                site_ops_map[add_site_code]["enrolled_total"] += 1
-                site_ops_map[add_site_code]["active_payroll"] += 1
-                site_ops_map[add_site_code]["today_present"] += 1
-                site_ops_map[add_site_code]["total_mandays"] += 1
-                manpower_ops.setdefault("events", []).append({
-                    "date": today_date.strftime("%Y-%m-%d"),
-                    "icon": "➕",
-                    "title": f"New Enrollment — {new_name.strip().upper()}",
-                    "detail": f"Enrolled at {add_site_code} ({new_id})",
-                })
-                save_manpower_ops(manpower_ops)
-                st.success(f"{new_name.strip().upper()} ({new_id}) master directory me save aur {add_site_code} par enroll ho gaya!")
-                st.rerun()
-
-    elif active_module == "Attendance And Leave System":
+    elif target_mod == "Attendance And Leave System":
         attendance_system.render(selected_site)
 
-    elif active_module == "Advance Payment Management":
-        adv_list = manpower_ops.setdefault("advances", [])
-        adv_rows = "".join(
-            f"<div class='info-row'><span class='info-label'>{a.get('emp_name')} ({a.get('site_code')})</span>"
-            f"<span class='info-value' style='color: var(--brand-orange-hover);'>Pending ₹{a.get('amount', 0):,.0f} (EMI ₹{a.get('emi', 0):,.0f}/mo)</span></div>"
-            for a in adv_list
-        ) or "<p style='color: var(--text-muted); font-size: 13px;'>No pending advances recorded yet.</p>"
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 16px;">Advance Payment Management</h4>
-                    <span class="status-pill pill-amber">Auto-Deducts in Payroll</span>
-                </div>
-                {adv_rows}
-            </div>
-        """, unsafe_allow_html=True)
-        ac1, ac2, ac3, ac4 = st.columns([1.4, 1, 1, 1])
-        with ac1:
-            adv_emp = st.text_input("Employee Name / ID", placeholder="e.g. NAVEEN KUMAR MISHRA", key="adv_emp_inp")
-        with ac2:
-            adv_site = st.selectbox("Site Code", list(sites_dict.keys()), key="adv_site_sel")
-        with ac3:
-            adv_amt = st.number_input("Advance Amount (₹)", min_value=500, value=3000, step=500, key="adv_amt_inp")
-        with ac4:
-            adv_emi = st.number_input("Monthly EMI (₹)", min_value=500, value=1500, step=500, key="adv_emi_inp")
-        if st.button("➕ Record Salary Advance", type="primary", key="btn_save_adv"):
-            if adv_emp.strip():
-                adv_list.append({"emp_name": adv_emp.strip().upper(), "site_code": adv_site, "amount": int(adv_amt), "emi": int(adv_emi)})
-                manpower_ops.setdefault("events", []).append({
-                    "date": today_date.strftime("%Y-%m-%d"),
-                    "icon": "💸",
-                    "title": f"Advance Issued — {adv_emp.strip().upper()}",
-                    "detail": f"₹{int(adv_amt):,} @ {adv_site} (EMI ₹{int(adv_emi):,})",
-                })
-                save_manpower_ops(manpower_ops)
-                st.success("Advance saved and synced to Payroll Manager!")
-                st.rerun()
+    elif target_mod == "Advance Payment Management":
+        cstore = lifecycle_cloud.get_cloud_store()
+        if cstore:
+            lifecycle_cloud.render_advances_ledger(cstore)
 
-    elif active_module == "Payroll Manager":
-        total_emi_due = sum(a.get("emi", 0) for a in manpower_ops.get("advances", []))
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 16px;">Payroll Manager (Correlated Engine)</h4>
-                    <span class="status-pill pill-green">Attendance + Advance Synced</span>
-                </div>
-                <div class="info-row"><span class="info-label">Active Payroll Headcount</span><span class="info-value">{total_workers:,} Workers &bull; Today Present {total_present_today:,}</span></div>
-                <div class="info-row"><span class="info-label">Latest Approved Disbursement ({latest_month})</span><span class="info-value">₹{total_wages_paid:,.0f}</span></div>
-                <div class="info-row"><span class="info-label">Advance EMI Recovery Queue</span><span class="info-value" style="color: var(--brand-orange-hover);">- ₹{total_emi_due:,.0f}</span></div>
-            </div>
-        """, unsafe_allow_html=True)
-        pm_month = st.text_input("Supabase Attendance Month (YYYY-MM)", value=today_date.strftime("%Y-%m"), key="pm_sb_month")
-        pm_summary = get_monthly_payroll_summary(pm_month)
-        if pm_summary:
-            pm1, pm2, pm3 = st.columns(3)
-            pm1.metric("Supabase Roster", pm_summary["employee_count"])
-            pm2.metric("Total Paid Days", pm_summary["total_paid_days"])
-            pm3.metric("Total OT Hours (>12h)", pm_summary["total_ot_hrs"])
-            st.dataframe(pm_summary["rows"], use_container_width=True, hide_index=True, height=260)
-        if st.button("📄 Open Form XIX Salary Slip Engine ➔", type="primary", key="pm_open_slip"):
-            st.session_state["nav_selection"] = "HR Domain"
-            st.session_state["active_module"] = "Salary Slip"
-            st.rerun()
+    elif target_mod == "Payroll Manager":
+        cstore = lifecycle_cloud.get_cloud_store()
+        if cstore:
+            lifecycle_cloud.render_payroll_and_clearance(cstore)
 
-    elif active_module == "Bank Batch File System":
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(["Emp_ID", "Employee_Name", "Site_Code", "Bank_Account", "Net_Payable_INR"])
-        for e in emp_records:
-            writer.writerow([e.get("emp_id", ""), e.get("name", ""), e.get("site_code", ""), e.get("bank_account", ""), e.get("net_inhand", 0)])
-
-        st.markdown(f"""
-            <div class="modern-card" style="margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h4 style="margin: 0; color: var(--brand-blue-dark); font-size: 16px;">Bank Batch File System (NEFT / RTGS / IFT)</h4>
-                    <span class="status-pill pill-green">Ready for Export</span>
-                </div>
-                <div class="info-row"><span class="info-label">Master Records With Bank KYC</span><span class="info-value">{sum(1 for e in emp_records if e.get('bank_account'))} / {total_emp_records}</span></div>
-                <div class="info-row"><span class="info-label">Master Net Payable Total</span><span class="info-value" style="color: var(--brand-blue-dark);">₹{sum(float(e.get('net_inhand', 0) or 0) for e in emp_records):,.0f}</span></div>
-            </div>
-        """, unsafe_allow_html=True)
-        st.download_button(
-            "📥 Download Bank NEFT Batch CSV",
-            data=buf.getvalue().encode("utf-8"),
-            file_name=f"TS_Global_Bank_Batch_{today_date.strftime('%Y%m%d')}.csv",
-            mime="text/csv",
-            type="primary",
-            key="lc_bank_export",
-        )
+    elif target_mod == "Bank Batch File System":
+        cstore = lifecycle_cloud.get_cloud_store()
+        if cstore:
+            lifecycle_cloud.render_bank_batch(cstore)
 
 elif portal_section == "HR Domain":
-    hr_cards = [
-        {"key": "License and Site Hub", "short": "Licenses", "title": "License and Site Hub", "icon": "🛡️", "badge": f"{len(sites_dict)} Sites", "desc": "Manage labour licenses, principal employers, site manpower caps & renewals.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Statutory Registers", "short": "Registers", "title": "Statutory Registers", "icon": "⚖️", "badge": "Forms A-D & 18", "desc": "Code on Wages Forms A-D, Gujarat Form 18 & Monthly Compliance Dossiers.", "accent": ACCENT_DARK[0], "icon_bg": ACCENT_DARK[1], "icon_border": ACCENT_DARK[2]},
-        {"key": "Salary Slip", "short": "Salary Slip", "title": "Salary Slip", "icon": "📄", "badge": "Form XIX", "desc": "Generate Form XIX statutory wage slips with Basic, HRA, PF & PT breakdown.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Appointment", "short": "Appointment", "title": "Appointment", "icon": "📝", "badge": "60-Day Clause", "desc": "Official appointment contract letters with site deployment & CTC matrix.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Employment Offer", "short": "Offer Letter", "title": "Employment Offer", "icon": "🤝", "badge": "Joining Offer", "desc": "Pre-employment offer letters with gross/in-hand/CTC & document checklist.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Performance Review", "short": "Review", "title": "Performance Review", "icon": "⭐", "badge": "Appraisal", "desc": "Annual performance evaluations & post-probation service confirmation letters.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-        {"key": "Salary Increment", "short": "Increment", "title": "Salary Increment", "icon": "📈", "badge": "9-Row CTC", "desc": "Salary hike & increment letters with automatic existing vs revised CTC matrix.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Experience Certificate", "short": "Experience", "title": "Experience Certificate", "icon": "📜", "badge": "Relieving", "desc": "Official experience & relieving certificates with tenure dates & letterhead modes.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Disciplinary Actions", "short": "Disciplinary", "title": "Disciplinary Actions", "icon": "⚠️", "badge": "Show-Cause", "desc": "Formal written warning memos, safety non-compliance & show-cause notices.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-    ]
-
-    if not active_module:
-        render_hub_grid(hr_cards, cols_per_row=3)
-    elif active_module == "License and Site Hub":
+    target_mod = active_module or "License and Site Hub"
+    if target_mod == "License and Site Hub":
         master_compliance.render()
-    elif active_module == "Statutory Registers":
-        reg_mode = st.radio("Select Compliance Workspace", ["Forms A-D & Form 18 Registers", "Monthly Site Compliance Tracker"], horizontal=True, key="hr_reg_mode")
-        st.write("")
-        if reg_mode == "Forms A-D & Form 18 Registers":
+    elif target_mod == "Statutory Registers":
+        t_reg1, t_reg2 = st.tabs(["📄 Forms A–D & Form 18 Registers", "📊 Monthly Site Compliance Tracker"])
+        with t_reg1:
             compliance_hub.render(selected_site)
-        else:
+        with t_reg2:
             monthly_compliance.render(selected_site)
-    elif active_module == "Salary Slip":
+    elif target_mod == "Salary Slip":
         salary_slip.render(selected_site)
-    elif active_module == "Appointment":
+    elif target_mod == "Appointment":
         appointment.render(selected_site)
-    elif active_module == "Employment Offer":
+    elif target_mod == "Employment Offer":
         joining_offer.render(selected_site)
-    elif active_module == "Performance Review":
+    elif target_mod == "Performance Review":
         review_letter.render(selected_site)
-    elif active_module == "Salary Increment":
+    elif target_mod == "Salary Increment":
         increment.render(selected_site)
-    elif active_module == "Experience Certificate":
+    elif target_mod == "Experience Certificate":
         experience.render(selected_site)
-    elif active_module == "Disciplinary Actions":
+    elif target_mod == "Disciplinary Actions":
         warning_templates.render(selected_site)
 
 elif portal_section == "Customisation of Report":
-    rep_cards = [
-        {"key": "Custom Column Picker", "short": "Column Picker", "title": "Custom Column Picker", "icon": "🎛️", "badge": "Pending Discussion", "desc": "Choose custom payroll, attendance, and statutory columns per export.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Client Audit Templates", "short": "Audit Templates", "title": "Client Audit Templates", "icon": "📑", "badge": "Pending Discussion", "desc": "Adani / MPL / CGPL customized Excel & PDF compliance audit packs.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Saved Report Presets", "short": "Presets", "title": "Saved Report Presets", "icon": "⚡", "badge": "Pending Discussion", "desc": "One-click monthly summary report presets for director & client review.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-    ]
-
-    if not active_module:
-        render_hub_grid(rep_cards, cols_per_row=3)
-    else:
-        st.markdown(f"""
-            <div class="modern-card" style="border-left: 4px solid var(--brand-orange);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <h4 style="margin: 0; color: var(--text-dark); font-size: 16px;">{active_module}</h4>
-                    <span class="status-pill pill-amber">⏳ DISCUSSION PENDING</span>
-                </div>
-                <p style="font-size: 13.5px; color: var(--text-muted); margin: 0; line-height: 1.55;">
-                    Is report module ke exact columns aur output layout par discussion pending hai. Final approval ke baad live generator yahan connect kiya jayega.
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
+    cstore = lifecycle_cloud.get_cloud_store()
+    if cstore:
+        lifecycle_cloud.render_custom_reports(cstore)
 
 elif portal_section == "Controls & Rights":
-    ctrl_cards = [
-        {"key": "Role Rights Matrix", "short": "Role Rights", "title": "Role Rights Matrix", "icon": "🛡️", "badge": f"{len(ROLE_DEFINITIONS)} Roles", "desc": "Inspect role-based access permissions across all HRMS modules.", "accent": ACCENT_BLUE[0], "icon_bg": ACCENT_BLUE[1], "icon_border": ACCENT_BLUE[2]},
-        {"key": "Admin & User Management", "short": "Admin Panel", "title": "Admin & User Management", "icon": "⚙️", "badge": "Super Admin", "desc": "Manage system users, site assignments, establishment & settings.", "accent": ACCENT_SKY[0], "icon_bg": ACCENT_SKY[1], "icon_border": ACCENT_SKY[2]},
-        {"key": "Executive Director Cockpit", "short": "Director Cockpit", "title": "Executive Director Cockpit", "icon": "👔", "badge": "Boardroom View", "desc": "Managing Director statutory audit guarantee & boardroom summary.", "accent": ACCENT_ORANGE[0], "icon_bg": ACCENT_ORANGE[1], "icon_border": ACCENT_ORANGE[2]},
-    ]
-
-    if not active_module:
-        render_hub_grid(ctrl_cards, cols_per_row=3)
-    elif active_module == "Role Rights Matrix":
+    target_mod = active_module or "Role Rights Matrix"
+    if target_mod == "Role Rights Matrix":
         selected_role_key = st.selectbox(
             "Inspect Role Permissions",
             list(ROLE_DEFINITIONS.keys()),
@@ -664,12 +389,12 @@ elif portal_section == "Controls & Rights":
                 {perm_rows}
             </div>
         """, unsafe_allow_html=True)
-    elif active_module == "Admin & User Management":
+    elif target_mod == "Admin & User Management":
         if current_role == "super_admin":
             admin_panel.render()
         else:
             st.error("⛔ Admin Control Panel sirf Super Administrator ke liye restricted hai.")
-    elif active_module == "Executive Director Cockpit":
+    elif target_mod == "Executive Director Cockpit":
         if has_permission("can_view_director_cockpit"):
             director_cockpit.render()
         else:

@@ -251,9 +251,63 @@ def record_employee_relieving(emp_id, relieving_data):
 
 
 def _sync_lifecycle_to_supabase(emp_rec: dict, event_type: str, remarks: str = "", extra_data: dict = None):
-    """Best-effort sync of lifecycle updates to Supabase (never blocks local JSON save)."""
+    """Best-effort sync of lifecycle updates (including Increment & Exit) to Supabase."""
     try:
-        from automation.utils.supabase_client import get_supabase_client, upsert_employee_in_supabase, call_smartoffice_admin
+        from automation.payroll.supabase_store import CloudStore
+        from automation.utils.org_context import invalidate_org_snapshot
+        from automation.utils.supabase_client import (
+            call_smartoffice_admin,
+            get_supabase_client,
+            get_supabase_config,
+            upsert_employee_in_supabase,
+        )
+        import streamlit as st
+
+        _, _, svc_key = get_supabase_config()
+        token = st.session_state.get("sb_access_token") or svc_key
+        emp_code = str(emp_rec.get("emp_id") or emp_rec.get("punch_id") or "").strip()
+        punch_code = str(emp_rec.get("punch_id") or emp_rec.get("emp_id") or "").strip()
+
+        # 1. Sync via CloudStore (new unified FRM-01 + allocations + salary structure tables)
+        if token and (emp_code or punch_code):
+            try:
+                store = CloudStore(token, user_email=st.session_state.get("sb_user_email") or "HR_ADMIN")
+                bundle = None
+                for cand in (emp_code, punch_code):
+                    if cand:
+                        try:
+                            bundle = store.get_employee_bundle(cand)
+                            break
+                        except Exception:
+                            bundle = None
+
+                if bundle:
+                    p = bundle["profile"]
+                    if event_type == "EXIT" and emp_rec.get("dor"):
+                        store.exit_employee(
+                            p["employee_code"],
+                            str(emp_rec["dor"]),
+                            remarks=remarks,
+                            expire_smartoffice=True,
+                        )
+                        invalidate_org_snapshot()
+                        return
+                    if event_type == "PROMOTION" and extra_data and extra_data.get("new_gross"):
+                        store.update_employee(
+                            p["employee_code"],
+                            {
+                                **p,
+                                "gross_salary": float(extra_data["new_gross"]),
+                                "effective_from": extra_data.get("effective_date") or datetime.today().strftime("%Y-%m-%d"),
+                                "salary_remarks": remarks,
+                            },
+                        )
+                        invalidate_org_snapshot()
+                        return
+            except Exception:
+                pass
+
+        # 2. Legacy HR sync fallback
         client, mode, _, _ = get_supabase_client()
         if mode == "unauthenticated":
             return
@@ -264,7 +318,6 @@ def _sync_lifecycle_to_supabase(emp_rec: dict, event_type: str, remarks: str = "
             "exited": "EXITED",
         }
         sb_status = status_map.get(str(emp_rec.get("status", "active")).lower(), "ACTIVE")
-        punch_code = str(emp_rec.get("punch_id") or emp_rec.get("emp_id") or "").strip()
         if not punch_code:
             return
         payload = {
@@ -284,6 +337,7 @@ def _sync_lifecycle_to_supabase(emp_rec: dict, event_type: str, remarks: str = "
                 "EmployeeCode": punch_code,
                 "ExpirationDate": emp_rec["dor"],
             })
+        invalidate_org_snapshot()
     except Exception:
         pass
 

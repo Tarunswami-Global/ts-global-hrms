@@ -148,6 +148,19 @@ def recalculate_attendance(from_date: str, to_date: str, employee_id=None):
         return False, str(exc)
 
 
+def _paginated_fetch(query_builder, page_size: int = 1000, max_rows: int = 10000) -> list[dict]:
+    """Fetches all matching rows across PostgREST 1000-row pages cleanly."""
+    rows: list[dict] = []
+    offset = 0
+    while offset < max_rows:
+        batch = query_builder().range(offset, offset + page_size - 1).execute().data or []
+        rows.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return rows
+
+
 def fetch_attendance_dataset(month_str: str):
     """Fetches employees, month daily_attendance, shifts, devices, leaves, holidays, and sync_logs."""
     client, mode, _, _ = get_supabase_client()
@@ -162,31 +175,24 @@ def fetch_attendance_dataset(month_str: str):
         next_m = f"{year}-{month + 1:02d}-01"
     month_start = f"{month_str}-01"
 
-    emps = (
-        client.table("employees")
+    emps = _paginated_fetch(
+        lambda: client.table("employees")
         .select("*, departments(short_name), designations(designation_name), locations(location_code)")
         .order("id")
-        .execute()
-        .data
-        or []
     )
-    daily = (
-        client.table("daily_attendance")
+    daily = _paginated_fetch(
+        lambda: client.table("daily_attendance")
         .select("*")
         .gte("attendance_date", month_start)
         .lt("attendance_date", next_m)
-        .execute()
-        .data
-        or []
+        .order("attendance_date", desc=True)
+        .order("employee_id")
     )
     shifts = client.table("shifts").select("*").order("id").execute().data or []
-    shift_assigns = (
-        client.table("employee_shift_assignments")
+    shift_assigns = _paginated_fetch(
+        lambda: client.table("employee_shift_assignments")
         .select("employee_id, shift_id, effective_from, shifts(code, name)")
         .order("effective_from", desc=True)
-        .execute()
-        .data
-        or []
     )
     devices = (
         client.table("biometric_devices")
@@ -202,13 +208,11 @@ def fetch_attendance_dataset(month_str: str):
     companies = client.table("companies").select("*").order("short_name").execute().data or []
     holidays = client.table("holidays").select("*").order("holiday_date").execute().data or []
     leave_types = client.table("leave_types").select("*").order("id").execute().data or []
-    leave_balances = (
-        client.table("leave_balances")
+    leave_balances = _paginated_fetch(
+        lambda: client.table("leave_balances")
         .select("*, leave_types(code)")
         .eq("year", year)
-        .execute()
-        .data
-        or []
+        .order("id")
     )
     leave_requests = (
         client.table("leave_requests")
@@ -228,16 +232,13 @@ def fetch_attendance_dataset(month_str: str):
         .data
         or []
     )
-    raw_logs = (
-        client.table("attendance_logs")
-        .select("employee_id, log_date, serial_number, punch_direction")
+    raw_logs = _paginated_fetch(
+        lambda: client.table("attendance_logs")
+        .select("employee_id, employee_code, log_date, serial_number, punch_direction")
         .gte("log_date", f"{month_start}T00:00:00+05:30")
         .lt("log_date", f"{next_m}T00:00:00+05:30")
-        .order("log_date", desc=True)
-        .limit(5000)
-        .execute()
-        .data
-        or []
+        .order("log_date", desc=True),
+        max_rows=5000,
     )
 
     latest_shift = {}
@@ -337,11 +338,18 @@ def sync_manpower_ops_from_supabase(manpower_ops: dict, save_fn, dataset: dict, 
     save_fn(manpower_ops)
 
 
-def get_monthly_payroll_summary(month_str: str, monthly_working_days: int = 26):
-    """Computes live monthly Paid Days & OT hours from Supabase for Payroll Manager."""
+def get_monthly_payroll_summary(month_str: str, monthly_working_days: int | None = None):
+    """Computes live monthly Paid Days & OT hours from Supabase for Payroll Manager (Mon-Sat dynamic + WOP->OT)."""
     dataset = fetch_attendance_dataset(month_str)
     if not dataset:
         return None
+    if monthly_working_days is None:
+        import calendar
+        y_s, m_s = month_str.split("-")
+        y_i, m_i = int(y_s), int(m_s)
+        dim = calendar.monthrange(y_i, m_i)[1]
+        sundays = sum(1 for d in range(1, dim + 1) if datetime(y_i, m_i, d).weekday() == 6)
+        monthly_working_days = max(1, dim - sundays)
     emps = dataset["employees"]
     daily_map = {}
     for r in dataset["daily_attendance"]:
@@ -363,7 +371,7 @@ def get_monthly_payroll_summary(month_str: str, monthly_working_days: int = 26):
         paid_days = (
             max(0.0, monthly_working_days - abst - half * 0.5)
             if e.get("employee_category") == "STAFF"
-            else pres + wop + hol + lv + half * 0.5
+            else pres + hol + lv + half * 0.5
         )
         total_ot_hrs += ot_h
         total_paid_days += paid_days

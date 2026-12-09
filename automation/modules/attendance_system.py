@@ -3,9 +3,9 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 from automation.config import load_manpower_ops, load_master_registry, save_manpower_ops
+from automation.utils.org_context import invalidate_org_snapshot
 from automation.utils.attendance_excel import build_master_attendance_workbook
 from automation.utils.attendance_portal_html import build_attendance_portal_html
 from automation.utils.supabase_client import (
@@ -79,6 +79,23 @@ def render(selected_site=None):
         _render_supabase_auth_box()
         return
 
+    t_portal, t_cloud_att = st.tabs([
+        "📡 Live SmartOffice Biometric Portal",
+        "☁️ Cloud Stage 2: Payroll Matrix, Split & Leaves Sync",
+    ])
+    with t_cloud_att:
+        from automation.modules.lifecycle_cloud import get_cloud_store, render_cloud_attendance_subpanel
+
+        cstore = get_cloud_store()
+        if cstore:
+            render_cloud_attendance_subpanel(cstore)
+
+    with t_portal:
+        _render_live_biometric_portal(client, mode)
+
+
+def _render_live_biometric_portal(client, mode):
+
     today_dt = _today_ist_date()
     base_ym = today_dt.year * 12 + today_dt.month - 1
     month_options = [
@@ -121,12 +138,13 @@ def render(selected_site=None):
 
     with c_sync:
         st.write("")
-        if st.button("🔄 Sync Smart Office Now", type="primary", key="so_sync_now", use_container_width=True):
+        if st.button("🔄 Sync Smart Office Now", type="primary", key="so_sync_now", width="stretch"):
             from_d = (default_d - timedelta(days=1)).strftime("%Y-%m-%d")
             to_d = today_dt.strftime("%Y-%m-%d") if (month_i == today_dt.month and year_i == today_dt.year) else selected_date
             with st.spinner("Fetching punches from 103.145.9.201:89..."):
                 ok, res = trigger_smartoffice_sync(from_d, to_d, recalculate=True)
             if ok and isinstance(res, dict) and res.get("success"):
+                invalidate_org_snapshot()
                 st.success(f"Synced {res.get('recordsFetched', 0)} punches & recalculated {res.get('dailyAttendanceRecalculated', 0)} rows!")
                 st.rerun()
             else:
@@ -134,10 +152,11 @@ def render(selected_site=None):
 
     with c_recalc:
         st.write("")
-        if st.button("⚡ Recalculate 12h OT", key="so_recalc_month", use_container_width=True):
+        if st.button("⚡ Recalculate 12h OT", key="so_recalc_month", width="stretch"):
             with st.spinner("Recalculating month..."):
                 ok, res = recalculate_attendance(min_d.strftime("%Y-%m-%d"), max_d.strftime("%Y-%m-%d"))
             if ok:
+                invalidate_org_snapshot()
                 st.success(f"Recalculated {res} rows.")
                 st.rerun()
             else:
@@ -160,13 +179,13 @@ def render(selected_site=None):
             file_name=f"AAIKRUPA_Attendance_{year_i}_{month_i:02d}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="so_export_xlsx",
-            use_container_width=True,
+            width="stretch",
         )
 
     with c_auth:
         st.write("")
         if mode == "user":
-            if st.button("Sign Out", key="sb_btn_signout", use_container_width=True):
+            if st.button("Sign Out", key="sb_btn_signout", width="stretch"):
                 sign_out_supabase()
                 st.rerun()
         else:
@@ -174,7 +193,7 @@ def render(selected_site=None):
 
     # Embedded Exact Tailwind + SheetJS UI (Zero tab-shift / instant client-side filters & modals)
     portal_html = build_attendance_portal_html(dataset, selected_month, selected_date)
-    components.html(portal_html, height=960, scrolling=True)
+    st.iframe(portal_html, width="stretch", height=960, alt="Live SmartOffice Biometric Attendance Portal")
 
     # Server-Side Write Actions Drawer (keeps service_role strictly on server)
     all_emps = dataset["employees"]
@@ -400,7 +419,7 @@ def render(selected_site=None):
                             l_day = st.selectbox("Day Type", ["FULL", "FIRST_HALF", "SECOND_HALF"])
                         l_reason = st.text_input("Reason", placeholder="Approved site leave")
                         if st.form_submit_button("Submit & Approve Leave"):
-                            client.table("leave_requests").insert({
+                            ins_res = client.table("leave_requests").insert({
                                 "employee_id": l_emp["id"],
                                 "leave_type_id": l_type["id"],
                                 "from_date": l_from.strftime("%Y-%m-%d"),
@@ -409,5 +428,10 @@ def render(selected_site=None):
                                 "reason": l_reason.strip(),
                                 "status": "APPROVED",
                             }).execute()
-                            st.success("Leave recorded & approved!")
+                            if ins_res.data:
+                                from automation.modules.lifecycle_cloud import get_cloud_store
+                                cstore = get_cloud_store()
+                                if cstore:
+                                    cstore._apply_approved_leave_days(ins_res.data[0], l_type.get("code") or "EL")
+                            st.success("Leave recorded, approved & synced to attendance/payroll!")
                             st.rerun()

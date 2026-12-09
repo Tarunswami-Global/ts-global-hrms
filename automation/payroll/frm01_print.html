@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AIPL/HR/FRM-01 — {{ p.employee_code }} ({{ p.full_name }})</title>
+  <style>
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 16px; background: #e2e8f0;
+      font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; font-size: 10.5px;
+    }
+    .print-toolbar {
+      max-width: 210mm; margin: 0 auto 12px; display: flex; justify-content: space-between; align-items: center;
+      background: #0f172a; color: #fff; padding: 10px 14px; border-radius: 8px;
+    }
+    .print-toolbar button {
+      background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 7px 14px;
+      font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .page {
+      width: 210mm; min-height: 277mm; margin: 0 auto 16px; background: #fff;
+      padding: 8mm 10mm; box-shadow: 0 4px 18px rgba(15,23,42,0.16);
+      page-break-after: always; display: flex; flex-direction: column; gap: 8px;
+    }
+    .page:last-child { page-break-after: auto; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .print-toolbar { display: none; }
+      .page { box-shadow: none; margin: 0; padding: 0; min-height: auto; }
+    }
+
+    .form-header {
+      border: 1.5px solid #1a365d; display: grid; grid-template-columns: 115px 1fr 150px;
+      align-items: center;
+    }
+    .logo-box { padding: 8px; text-align: center; border-right: 1px solid #cbd5e1; background: #fff; }
+    .logo-mark {
+      font-weight: 900; font-size: 13px; color: #1a365d; letter-spacing: .04em;
+      border: 2px solid #d97706; border-radius: 6px; padding: 4px 6px; display: inline-block;
+    }
+    .title-box { background: #1a365d; color: #fff; text-align: center; padding: 8px 10px; height: 100%; display: flex; flex-direction: column; justify-content: center; }
+    .title-box h1 { margin: 0; font-size: 14px; letter-spacing: .04em; }
+    .title-box p { margin: 2px 0 0; font-size: 9.5px; color: #cbd5e1; }
+    .title-box strong { font-size: 11px; margin-top: 2px; color: #fff; }
+    .meta-box { background: #1a365d; color: #fff; padding: 6px 10px; font-size: 9.5px; line-height: 1.45; border-left: 1px solid #334155; height: 100%; }
+
+    table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    table.grid td, table.grid th {
+      border: 1px solid #94a3b8; padding: 4px 6px; vertical-align: middle; word-wrap: break-word;
+    }
+    .lbl { background: #eef2f6; font-weight: 700; color: #1e293b; width: 22%; }
+    .val { background: #fff; color: #0f172a; }
+    .sec-bar {
+      background: #1a365d; color: #fff; font-weight: 700; font-size: 10.5px;
+      padding: 4px 8px; letter-spacing: .03em; text-transform: uppercase;
+    }
+    .th-sub { background: #eef2f6; font-weight: 700; text-align: center; font-size: 10px; }
+    .photo-cell { text-align: center; width: 110px; background: #f8fafc; font-size: 9px; color: #475569; }
+    .photo-cell img { max-width: 96px; max-height: 120px; object-fit: cover; border: 1px solid #cbd5e1; }
+    .chk { font-family: "Segoe UI Symbol", Arial, sans-serif; font-size: 11px; }
+    .sig-row td { height: 58px; vertical-align: bottom; text-align: center; font-weight: 600; color: #334155; }
+    .decl-box { border: 1px solid #94a3b8; padding: 7px 9px; font-size: 10px; line-height: 1.45; background: #fff; }
+    .req-star { color: #b91c1c; font-weight: 800; }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar">
+    <div><strong>AIPL/HR/FRM-01</strong> &mdash; {{ p.employee_code }} ({{ p.full_name }}) &bull; A4 4-Page Official Format</div>
+    <div style="display:flex;gap:8px">
+      <button onclick="window.close()" style="background:#475569">Close</button>
+      <button onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </div>
+
+  {% macro header(page_no) %}
+  <div class="form-header">
+    <div class="logo-box">
+      <div class="logo-mark">AAI KRUPA</div>
+      <div style="font-size:8px;color:#64748b;margin-top:2px">GROUP</div>
+    </div>
+    <div class="title-box">
+      <h1>CANDIDATE PERFORMA &amp; JOINING FORM</h1>
+      <p>HR &amp; STATUTORY COMPLIANCE RECORD</p>
+      <strong>AAIKRUPA GROUP</strong>
+    </div>
+    <div class="meta-box">
+      <div><strong>Doc No:</strong> AIPL/HR/FRM-01</div>
+      <div><strong>Rev No:</strong> 02 | <strong>Date:</strong> 2026</div>
+      <div><strong>Page:</strong> {{ page_no }} of 04</div>
+    </div>
+  </div>
+  {% endmacro %}
+
+  {% macro box(cond) %}<span class="chk">{{ '☑' if cond else '☐' }}</span>{% endmacro %}
+
+  <!-- ==================== PAGE 1 OF 04 ==================== -->
+  <div class="page">
+    {{ header('01') }}
+
+    <table class="grid">
+      <tr>
+        <td class="lbl">Company Name:</td>
+        <td class="val"><strong>AAIKRUPA INFRATECH PVT. LTD.</strong></td>
+        <td class="lbl">Employee Code:</td>
+        <td class="val"><strong>{{ p.employee_code }}</strong></td>
+        <td class="photo-cell" rowspan="3">
+          {% if p.photo_data %}
+            <img src="{{ p.photo_data }}" alt="Photo" />
+          {% else %}
+            AFFIX RECENT<br/>PASSPORT SIZE<br/>PHOTOGRAPH<br/>(3.5 x 4.5 cm)
+          {% endif %}
+        </td>
+      </tr>
+      <tr>
+        <td class="lbl">Client <span class="req-star">*</span>:</td>
+        <td class="val">{{ client.client_name or '' }} ({{ client.client_code or '' }})</td>
+        <td class="lbl">Gate Pass / Biometric ID:</td>
+        <td class="val">{{ p.gate_pass_id or '-' }} / {{ p.punch_code or '-' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Project / Site Location <span class="req-star">*</span>:</td>
+        <td class="val">{{ site.site_name or '' }}</td>
+        <td class="lbl">Date of Joining (DOJ) <span class="req-star">*</span>:</td>
+        <td class="val">{{ p.doj or '____ / ____ / 202__' }}</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 1: PERSONAL &amp; DEMOGRAPHIC DETAILS (AS PER AADHAAR)</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Full Name (Block Letters) <span class="req-star">*</span>:</td>
+        <td class="val">{{ p.full_name or '' }}</td>
+        <td class="lbl">Father's / Husband's Name <span class="req-star">*</span>:</td>
+        <td class="val">{{ p.father_spouse_name or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Mother's Name:</td>
+        <td class="val">{{ p.mother_name or '' }}</td>
+        <td class="lbl">Date of Birth <span class="req-star">*</span> | Age:</td>
+        <td class="val">{{ p.dob or '____ / ____ / ______' }} {% if age_val %}| Age: {{ age_val }}{% endif %}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Gender <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(p.gender=='Male') }} Male &nbsp; {{ box(p.gender=='Female') }} Female &nbsp; {{ box(p.gender=='Other') }} Other</td>
+        <td class="lbl">Blood Group:</td>
+        <td class="val">{{ p.blood_group or '____' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Marital Status <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(p.marital_status=='Single') }} Single &nbsp; {{ box(p.marital_status=='Married') }} Married &nbsp; {{ box(p.marital_status=='Widowed') }} Widowed</td>
+        <td class="lbl">Spouse Name (If Married):</td>
+        <td class="val">{{ p.spouse_name or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Nationality:</td>
+        <td class="val">{{ p.nationality or 'Indian' }}</td>
+        <td class="lbl">Religion / Category:</td>
+        <td class="val">{{ box(p.religion_category=='Gen') }} Gen &nbsp; {{ box(p.religion_category=='OBC') }} OBC &nbsp; {{ box(p.religion_category=='SC') }} SC &nbsp; {{ box(p.religion_category=='ST') }} ST</td>
+      </tr>
+      <tr>
+        <td class="lbl">Primary Mobile No. <span class="req-star">*</span>:</td>
+        <td class="val">+91 {{ p.mobile_primary or '' }}</td>
+        <td class="lbl">Alternate / WhatsApp No.:</td>
+        <td class="val">+91 {{ p.mobile_alt or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Personal Email ID:</td>
+        <td class="val" colspan="3">{{ p.email or '' }}</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 2: ADDRESS &amp; ACCOMMODATION DETAILS</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Present / Local Site Address <span class="req-star">*</span>:</td>
+        <td class="val" colspan="3">{{ p.local_address or '' }} &nbsp;|&nbsp; <strong>Dist:</strong> {{ p.local_dist or '____' }} &nbsp;|&nbsp; <strong>State:</strong> {{ p.local_state or '____' }} &nbsp;|&nbsp; <strong>PIN:</strong> {{ p.local_pin or '______' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Permanent Home Address <span class="req-star">*</span>:</td>
+        <td class="val" colspan="3">{{ p.permanent_address or '' }} &nbsp;|&nbsp; <strong>Dist:</strong> {{ p.perm_dist or '____' }} &nbsp;|&nbsp; <strong>State:</strong> {{ p.perm_state or '____' }} &nbsp;|&nbsp; <strong>PIN:</strong> {{ p.perm_pin or '______' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Nearest Police Station:</td>
+        <td class="val">{{ p.nearest_police_station or '' }}</td>
+        <td class="lbl">Nearest Railway Station:</td>
+        <td class="val">{{ p.nearest_railway_station or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Site Accommodation <span class="req-star">*</span>:</td>
+        <td class="val" colspan="3">{{ box(p.accommodation_type=='COLONY') }} Company Colony (LC / New Colony) &nbsp;&nbsp; {{ box(p.accommodation_type=='SELF') }} Self-Arranged &nbsp;&nbsp; <strong>Room/Bed No.:</strong> {{ p.room_bed_no or '________' }}</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 3: STATUTORY KYC &amp; BANK ACCOUNT DETAILS</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Aadhaar Card No. <span class="req-star">*</span>:</td>
+        <td class="val">{{ kyc.aadhaar_no or '' }}</td>
+        <td class="lbl">PAN Card No. <span class="req-star">*</span>:</td>
+        <td class="val">{{ kyc.pan_no or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">UAN No. (PF):</td>
+        <td class="val">{{ kyc.uan_no or '' }}</td>
+        <td class="lbl">Previous PF Member ID:</td>
+        <td class="val">{{ kyc.prev_pf_member_id or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">ESIC IP No.:</td>
+        <td class="val">{{ kyc.esic_ip_no or '' }}</td>
+        <td class="lbl">Driving License / Voter ID:</td>
+        <td class="val">{{ kyc.dl_or_voter_id or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Bank Name <span class="req-star">*</span>:</td>
+        <td class="val">{{ kyc.bank_name or '' }}</td>
+        <td class="lbl">Branch Name &amp; City:</td>
+        <td class="val">{{ kyc.branch_name or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Bank Account No. <span class="req-star">*</span>:</td>
+        <td class="val"><strong>{{ kyc.account_no or '' }}</strong></td>
+        <td class="lbl">IFSC Code <span class="req-star">*</span>:</td>
+        <td class="val"><strong>{{ kyc.ifsc_code or '' }}</strong></td>
+      </tr>
+      <tr>
+        <td class="lbl">Account Holder Name <span class="req-star">*</span>:</td>
+        <td class="val">{{ kyc.beneficiary_name or '' }}</td>
+        <td class="lbl">Account Type <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(kyc.account_type=='SAVINGS') }} Savings &nbsp; {{ box(kyc.account_type in ('SALARY','CURRENT')) }} Salary / Current</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 4: EMERGENCY CONTACT DETAILS (MANDATORY - 2 CONTACTS)</div>
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:12%">Priority</th>
+        <th class="th-sub" style="width:36%">Contact Person Full Name</th>
+        <th class="th-sub" style="width:22%">Relationship</th>
+        <th class="th-sub" style="width:30%">Mobile No. &amp; City</th>
+      </tr>
+      {% for pr in [1, 2] %}
+        {% set c = (contacts | selectattr('priority', 'equalto', pr) | list | first) %}
+        <tr>
+          <td><strong>{{ pr }}. {{ 'Primary *' if pr == 1 else 'Secondary' }}</strong></td>
+          <td>{{ c.contact_name if c else '' }}</td>
+          <td>{{ c.relationship if c else '' }}</td>
+          <td>{{ c.mobile_city if c else '+91 ' }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 2 OF 04 ==================== -->
+  <div class="page">
+    {{ header('02') }}
+
+    <div class="sec-bar">&#9642; SECTION 5: FAMILY &amp; STATUTORY NOMINEE DETAILS (FOR PF FORM-2, ESIC &amp; INSURANCE)</div>
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:7%">Sr.</th>
+        <th class="th-sub" style="width:28%">Family Member Name</th>
+        <th class="th-sub" style="width:15%">Relation</th>
+        <th class="th-sub" style="width:14%">Date of Birth</th>
+        <th class="th-sub" style="width:16%">Aadhaar No.</th>
+        <th class="th-sub" style="width:12%">Residing With</th>
+        <th class="th-sub" style="width:8%">Nominee %</th>
+      </tr>
+      {% for i in range(1, 6) %}
+        {% set n = nominees[i-1] if nominees|length >= i else None %}
+        <tr>
+          <td style="text-align:center">{{ '%02d' % i }}</td>
+          <td>{{ n.member_name if n else '' }}</td>
+          <td>{{ n.relation if n else '' }}</td>
+          <td>{{ n.dob if n else '' }}</td>
+          <td>{{ n.aadhaar_no if n else '' }}</td>
+          <td style="text-align:center">{{ box(n and n.residing_with==1) }} Yes {{ box(n and n.residing_with==0) }} No</td>
+          <td style="text-align:right">{{ (n.nominee_pct|int|string + '%') if n else '%' }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 6: EDUCATIONAL &amp; TECHNICAL / TRADE QUALIFICATIONS</div>
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:20%">Qualification Level</th>
+        <th class="th-sub" style="width:20%">Trade / Specialization</th>
+        <th class="th-sub" style="width:28%">School / ITI / College / Board</th>
+        <th class="th-sub" style="width:10%">Pass Year</th>
+        <th class="th-sub" style="width:10%">% / Grade</th>
+        <th class="th-sub" style="width:12%">Cert. Verified</th>
+      </tr>
+      {% set edu_levels = ['10th / Matriculation', '12th / Higher Sec.', 'ITI / NCVT / SCVT', 'Diploma / Degree / Other'] %}
+      {% for lvl in edu_levels %}
+        {% set er = (edu_rows | selectattr('title_or_org', 'equalto', lvl) | list | first) %}
+        <tr>
+          <td class="lbl">{{ lvl }}</td>
+          <td>{{ er.specialization_or_designation if er else '' }}</td>
+          <td>{{ er.institution_or_reason if er else '' }}</td>
+          <td>{{ er.from_or_pass_year if er else '' }}</td>
+          <td>{{ er.grade_or_last_salary if er else '' }}</td>
+          <td style="text-align:center">{{ box(er and er.verified_flag==1) }} Yes {{ box(er and er.verified_flag==0) }} No</td>
+        </tr>
+      {% endfor %}
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 7: PREVIOUS EMPLOYMENT &amp; WORK EXPERIENCE (TOTAL EXP: {{ p.total_exp_years or 0 }} YEARS {{ p.total_exp_months or 0 }} MONTHS)</div>
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:24%">Organization / Contractor Name</th>
+        <th class="th-sub" style="width:18%">Designation / Trade</th>
+        <th class="th-sub" style="width:12%">From Date</th>
+        <th class="th-sub" style="width:12%">To Date</th>
+        <th class="th-sub" style="width:12%">Last Salary</th>
+        <th class="th-sub" style="width:22%">Reason for Leaving</th>
+      </tr>
+      {% for i in range(3) %}
+        {% set ex = exp_rows[i] if exp_rows|length > i else None %}
+        <tr>
+          <td>{{ ex.title_or_org if ex else '' }}&nbsp;</td>
+          <td>{{ ex.specialization_or_designation if ex else '' }}</td>
+          <td>{{ ex.from_or_pass_year if ex else '' }}</td>
+          <td>{{ ex.to_date if ex else '' }}</td>
+          <td>₹ {{ ex.grade_or_last_salary if ex else '' }}</td>
+          <td>{{ ex.institution_or_reason if ex else '' }}</td>
+        </tr>
+      {% endfor %}
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 8: SITE DEPLOYMENT, TRADE &amp; OPERATIONAL ASSIGNMENT</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Appointed Designation <span class="req-star">*</span>:</td>
+        <td class="val">{{ p.designation or '' }}</td>
+        <td class="lbl">Department / Section <span class="req-star">*</span>:</td>
+        <td class="val">{{ p.department or '' }} ({{ p.manpower_type }})</td>
+      </tr>
+      <tr>
+        <td class="lbl">Work Zone / Sub-Site:</td>
+        <td class="val">{{ p.work_zone or '' }}</td>
+        <td class="lbl">Shift Pattern <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(p.shift_pattern=='GS') }} General (8 Hrs) &nbsp; {{ box(p.shift_pattern=='12HRS') }} 12 Hrs &nbsp; {{ box(p.shift_pattern=='ROTATIONAL') }} Rotational &nbsp; {{ box(p.shift_pattern=='NS') }} NS</td>
+      </tr>
+      <tr>
+        <td class="lbl">Reporting Site Incharge:</td>
+        <td class="val">{{ p.reporting_incharge or '' }}</td>
+        <td class="lbl">Site I/c Mobile No.:</td>
+        <td class="val">{{ p.incharge_mobile or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Engagement Scope:</td>
+        <td class="val">Direct Company Roll ({{ p.manpower_type }})</td>
+        <td class="lbl">Form-B Register Sr. No.:</td>
+        <td class="val">{{ p.form_b_sr_no or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Safety Induction Status:</td>
+        <td class="val">{{ box(p.safety_induction_status=='COMPLETED') }} Completed &nbsp; {{ box(p.safety_induction_status!='COMPLETED') }} Pending</td>
+        <td class="lbl">Medical Fitness Status:</td>
+        <td class="val">{{ box(p.medical_fitness_status=='FIT') }} Fit &nbsp; {{ box(p.medical_fitness_status=='UNFIT') }} Unfit (Date: {{ p.medical_fitness_date or '___/___/202_' }})</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 9: WAGE CATEGORY &amp; SALARY STRUCTURE BREAKUP (RULE 1 &amp; STATUTORY PAYROLL)</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Skill / Wage Category <span class="req-star">*</span>:</td>
+        <td class="val" colspan="3">{{ sal.skill_category or p.designation or '' }} ({{ p.manpower_type }})</td>
+      </tr>
+      <tr>
+        <td class="lbl">Pay Basis <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(sal.pay_basis=='PER_DAY') }} Per Day Rate &nbsp; {{ box(sal.pay_basis!='PER_DAY') }} Monthly Fixed</td>
+        <td class="lbl">Per Day Rate (If Applicable):</td>
+        <td class="val">₹ {{ sal.per_day_contract_rate or 0 }} / Day</td>
+      </tr>
+      <tr>
+        <td class="lbl">Basic + VDA (Monthly):</td>
+        <td class="val">₹ {{ '%.0f'|format(sal.basic_vda or 0) }}</td>
+        <td class="lbl">HRA (40% of Basic+VDA):</td>
+        <td class="val">₹ {{ '%.0f'|format(sal.hra or 0) }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Bonus (8.33%) + Leave (5%):</td>
+        <td class="val">₹ {{ '%.0f'|format(sal.bonus or 0) }} + ₹ {{ '%.0f'|format(sal.leave_amt or 0) }}</td>
+        <td class="lbl">Other Earnings (Rule 1 Floor &ge; 0):</td>
+        <td class="val">₹ {{ '%.0f'|format(sal.other_earnings or 0) }} {% if sal.floor_variance_flag %}<strong style="color:#b45309">(Floor Var +₹{{ '%.0f'|format(sal.floor_variance_amt) }})</strong>{% endif %}</td>
+      </tr>
+      <tr>
+        <td class="lbl">GROSS MONTHLY SALARY <span class="req-star">*</span>:</td>
+        <td class="val"><strong>₹ {{ '%.2f'|format(sal.gross_salary or 0) }}</strong></td>
+        <td class="lbl">Overtime (OT) Applicability <span class="req-star">*</span>:</td>
+        <td class="val">{{ box(sal.ot_rule=='SINGLE') }} Single &nbsp; {{ box(sal.ot_rule=='DOUBLE') }} Double &nbsp; {{ box(sal.ot_rule=='NA') }} N/A</td>
+      </tr>
+      <tr>
+        <td class="lbl">PF Deduction (12%):</td>
+        <td class="val">{{ box(kyc.pf_applicable=='YES') }} Applicable &nbsp; {{ box(kyc.pf_applicable!='YES') }} Exempted</td>
+        <td class="lbl">ESIC Deduction (0.75%):</td>
+        <td class="val">{{ box(kyc.esic_applicable=='YES') }} Applicable &nbsp; {{ box(kyc.esic_applicable!='YES') }} Exempted</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 3 OF 04 ==================== -->
+  <div class="page">
+    {{ header('03') }}
+
+    <div class="sec-bar">&#9642; SECTION 10: CANDIDATE REFERENCE, INTERVIEW &amp; TRADE TEST EVALUATION</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Source of Hiring:</td>
+        <td class="val">{{ box(p.source_of_hiring=='Direct Walk-in') }} Direct Walk-in &nbsp; {{ box(p.source_of_hiring=='Employee Ref.') }} Employee Ref. &nbsp; {{ box(p.source_of_hiring=='Vendor') }} Vendor</td>
+        <td class="lbl">Referred By (Name):</td>
+        <td class="val">{{ p.referred_by_name or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Referrer Designation/Co.:</td>
+        <td class="val">{{ p.referrer_designation or '' }}</td>
+        <td class="lbl">Referrer Mobile No.:</td>
+        <td class="val">{{ p.referrer_mobile or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Trade / Skill Test Result:</td>
+        <td class="val">{{ box(p.trade_test_result=='Pass') }} Pass &nbsp; {{ box(p.trade_test_result=='Fail') }} Fail &nbsp; {{ box(p.trade_test_result=='Not Required') }} Not Required</td>
+        <td class="lbl">Tested By (QC / Engg.):</td>
+        <td class="val">{{ p.tested_by or '' }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Evaluation Remarks:</td>
+        <td class="val">{{ p.evaluation_remarks or '' }}</td>
+        <td class="lbl">Recommended Grade:</td>
+        <td class="val">{{ p.recommended_grade or '' }}</td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 11: MULTI-LEVEL AUTHORIZATION &amp; APPROVAL MATRIX (OFFICE USE ONLY)</div>
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:28%">Approval Stage</th>
+        <th class="th-sub" style="width:26%">Approver Name &amp; Designation</th>
+        <th class="th-sub" style="width:18%">Status / Date</th>
+        <th class="th-sub" style="width:28%">Signature &amp; Stamp</th>
+      </tr>
+      <tr>
+        <td class="lbl">1. Checked &amp; Verified By (HR / Time Office / Compliance)</td>
+        <td>{{ p.l1_by or '' }}</td>
+        <td>{{ 'APPROVED' if p.l1_hr_approved else 'PENDING' }}<br/>{{ p.l1_date or '____/____/202_' }}</td>
+        <td style="height:42px"></td>
+      </tr>
+      <tr>
+        <td class="lbl">2. Technical &amp; Site Approval (Site Incharge / Project Engineer)</td>
+        <td>{{ p.l2_by or '' }}</td>
+        <td>{{ 'APPROVED' if p.l2_site_approved else 'PENDING' }}<br/>{{ p.l2_date or '____/____/202_' }}</td>
+        <td style="height:42px"></td>
+      </tr>
+      <tr>
+        <td class="lbl">3. Final Salary &amp; Hiring Approval (Project Manager / GM / Director)</td>
+        <td>{{ p.l3_by or '' }}</td>
+        <td><strong>{{ p.l3_approval_status }}</strong><br/>{{ p.l3_date or '____/____/202_' }}</td>
+        <td style="height:42px"></td>
+      </tr>
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 12: CANDIDATE DECLARATION &amp; UNDERTAKING</div>
+    <div class="decl-box">
+      I hereby solemnly declare that all the statements, personal particulars, KYC documents, educational qualifications, and prior employment details furnished by me in this Candidate Performa are true, complete, and correct to the best of my knowledge and belief. I understand that if any information is found to be false, forged, or suppressed at any stage of my employment, my services are liable to be terminated immediately without notice or compensation, and I shall abide by all site safety rules, biometric attendance norms, and disciplinary policies of Aaikrupa Infratech Pvt. Ltd. and the Principal Employer.
+      <div style="margin-top:6px"><strong>Digital Acceptance:</strong> {{ box(p.declaration_accepted==1) }} Accepted by Candidate</div>
+    </div>
+    <table class="grid">
+      <tr class="sig-row">
+        <td style="width:34%;text-align:left;vertical-align:middle">
+          <strong>Date:</strong> {{ p.declaration_date or '____ / ____ / 202__' }}<br/><br/>
+          <strong>Place:</strong> {{ p.declaration_place or '____________________' }}
+        </td>
+        <td style="width:33%">Left Thumb Impression (LTI)</td>
+        <td style="width:33%">Candidate Full Signature</td>
+      </tr>
+    </table>
+  </div>
+
+  <!-- ==================== PAGE 4 OF 04 ==================== -->
+  <div class="page">
+    {{ header('04') }}
+
+    <div class="sec-bar">&#9642; SECTION 13: MANDATORY DOCUMENT SUBMISSION &amp; HR VERIFICATION CHECKLIST</div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Candidate Name:</td>
+        <td class="val"><strong>{{ p.full_name }}</strong></td>
+        <td class="lbl">Emp / Gate Pass ID:</td>
+        <td class="val">{{ p.employee_code }} / {{ p.gate_pass_id or '-' }}</td>
+        <td class="lbl">DOJ:</td>
+        <td class="val">{{ p.doj or '____/____/202_' }}</td>
+      </tr>
+    </table>
+
+    <table class="grid">
+      <tr>
+        <th class="th-sub" style="width:6%">Sr.</th>
+        <th class="th-sub" style="width:40%">Mandatory Document Description</th>
+        <th class="th-sub" style="width:18%">Requirement</th>
+        <th class="th-sub" style="width:10%">Submitted</th>
+        <th class="th-sub" style="width:10%">Pending</th>
+        <th class="th-sub" style="width:16%">HR Remarks / Sign</th>
+      </tr>
+      {% for d in docs %}
+      <tr>
+        <td style="text-align:center">{{ '%02d' % d.doc_sr }}</td>
+        <td>{{ d.doc_name }}</td>
+        <td>{{ d.requirement_rule }}</td>
+        <td style="text-align:center">{{ box(d.submitted==1) }} Yes</td>
+        <td style="text-align:center">{{ box(d.submitted==0) }} No</td>
+        <td>{{ d.hr_remarks or '' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+
+    <div class="sec-bar">&#9642; SECTION 14: PENDING DOCUMENT UNDERTAKING &amp; FILE AUDIT CLOSURE</div>
+    <div class="decl-box">
+      <strong>Candidate Undertaking for Pending Documents:</strong> I undertake to submit all pending documents marked above within 07 days from my Date of Joining
+      (<strong>Target Date: {{ p.provisional_deadline or '____/____/202__' }}</strong>), failing which my Gate Pass renewal / monthly salary processing may be kept on hold as per compliance rules.
+    </div>
+    <table class="grid">
+      <tr>
+        <td class="lbl">Dossier Status:</td>
+        <td class="val">{{ box(p.dossier_status=='COMPLETE') }} Complete &nbsp;&nbsp; {{ box(p.dossier_status!='COMPLETE') }} Provisional (Pending Docs)</td>
+        <td class="lbl">Payroll Master Entry Date:</td>
+        <td class="val">{{ p.payroll_master_entry_date or '____ / ____ / 202__' }}</td>
+      </tr>
+      <tr class="sig-row">
+        <td colspan="2" style="text-align:left;vertical-align:middle">
+          <strong>Candidate Signature (Ack. of Pending Docs):</strong><br/><br/>
+          Sign: _______________________________
+        </td>
+        <td colspan="2" style="text-align:left;vertical-align:middle">
+          <strong>Verified &amp; Archived By (HR / Compliance Officer):</strong><br/>
+          {{ p.archived_by or '' }}<br/>
+          Sign &amp; Seal: _______________________
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

@@ -96,6 +96,55 @@ def render():
     </div>
     """, unsafe_allow_html=True)
 
+    # Overlay live Supabase Cloud clients, sites & deployed headcounts onto reg view
+    try:
+        from automation.utils.org_context import get_global_scope, get_live_snapshot_cached
+        _mc_scope = get_global_scope()
+        _mc_snap = get_live_snapshot_cached(_mc_scope.get("month_year") or "2026-12")
+    except Exception:
+        _mc_snap = None
+
+    if _mc_snap:
+        reg = dict(reg)
+        reg_clients = dict(reg.get("clients") or {})
+        reg_sites = dict(reg.get("sites") or {})
+        sb_c_by_id = {c["client_id"]: c for c in (_mc_snap.get("clients") or [])}
+        _raw_mc_stats = _mc_snap.get("site_stats") or []
+        sb_stats = {b["site_id"]: b for b in _raw_mc_stats} if isinstance(_raw_mc_stats, list) else _raw_mc_stats
+
+        for cid, c in sb_c_by_id.items():
+            cc = c.get("client_code") or f"CLIENT-{cid}"
+            prev_c = dict(reg_clients.get(cc) or {})
+            prev_c.update({
+                "name": c.get("client_name") or prev_c.get("name") or cc,
+                "short_name": cc,
+                "rc_no": c.get("rc_no") or prev_c.get("rc_no", ""),
+            })
+            reg_clients[cc] = prev_c
+
+        for s in (_mc_snap.get("sites") or []):
+            sc = s.get("site_code")
+            if not sc:
+                continue
+            c_row = sb_c_by_id.get(s.get("client_id")) or {}
+            cc = c_row.get("client_code") or "ADANI_MPL"
+            st_stat = sb_stats.get(s.get("site_id")) or {}
+            prev_s = dict(reg_sites.get(sc) or {})
+            prev_s.update({
+                "entity_id": s.get("entity_code") or c_row.get("entity_code") or prev_s.get("entity_id") or "AIPL",
+                "client_id": cc,
+                "site_name": s.get("site_name") or prev_s.get("site_name") or sc,
+                "site_location": s.get("site_location") or prev_s.get("site_location") or "",
+                "po_no": s.get("po_no") or prev_s.get("po_no") or "N/A",
+                "clra_license_no": s.get("clra_license_no") or prev_s.get("clra_license_no") or "N/A",
+                "labour_cap": int(s.get("labour_cap") or prev_s.get("labour_cap") or 100),
+                "active_headcount": int(st_stat.get("active_total", prev_s.get("active_headcount") or 0)),
+            })
+            reg_sites[sc] = prev_s
+
+        reg["clients"] = reg_clients
+        reg["sites"] = reg_sites
+
     # Top Metrics Row
     k1, k2, k3, k4 = st.columns(4)
     total_entities = len(reg.get('entities', {}))
@@ -145,29 +194,16 @@ def render():
 
     st.write("")
 
-    # Navigation Tabs
-    tab_options = [
-        "📍 1. Site Codes & Capacity Guard (Add / Edit / Safe Delete)",
-        "⚡ 2. Universal Data-Pull & Auto-Draft Simulator (Zero Typing)",
-        "🛡️ 3. Statutory Expiry Radar & Stamped Copy Archive ('Kon Active Hai')",
-        "🏢 4. Group Subsidiaries, Clients & PO Directory"
-    ]
-
-    tab_param = st.query_params.get("sub")
-    if tab_param:
-        if tab_param in ["1", "sites"]: st.session_state["master_nav_radio"] = tab_options[0]
-        elif tab_param in ["2", "simulator"]: st.session_state["master_nav_radio"] = tab_options[1]
-        elif tab_param in ["3", "radar"]: st.session_state["master_nav_radio"] = tab_options[2]
-        elif tab_param in ["4", "directory", "logos"]: st.session_state["master_nav_radio"] = tab_options[3]
-
-    if "master_nav_radio" not in st.session_state:
-        st.session_state["master_nav_radio"] = tab_options[0]
-
-    selected_nav = st.radio("Master Sections", tab_options, key="master_nav_radio", horizontal=True, label_visibility="collapsed")
-    st.write("")
+    # Navigation Tabs (Clean Underline Tabs)
+    tab_1, tab_2, tab_3, tab_4 = st.tabs([
+        "📍 Site Codes & Capacity Guard",
+        "⚡ Auto-Draft Simulator",
+        "🛡️ Statutory Expiry Radar",
+        "🏢 Entities, Clients & POs",
+    ])
 
     # TAB 1: SITE CODES & CAPACITY GUARD
-    if selected_nav == tab_options[0]:
+    with tab_1:
         st.markdown("### 📍 Operating Site Codes Directory & Work Locations")
         st.caption("Har Site Code hamara unique compliance node hai jo Company, Client PE, Form V, CLRA License, aur Manpower Cap ko control karta hai:")
         
@@ -215,7 +251,7 @@ def render():
                 "Site In-Charge": s_info.get('site_incharge')
             })
         
-        st.dataframe(table_data, use_container_width=True)
+        st.dataframe(table_data, width="stretch", alt="Operating Site Codes Directory")
         
         st.markdown("---")
         c_action1, c_action2 = st.columns(2)
@@ -373,7 +409,7 @@ def render():
                         st.rerun()
 
     # TAB 2: UNIVERSAL DATA PULL SIMULATOR
-    elif selected_nav == tab_options[1]:
+    with tab_2:
         st.markdown("### ⚡ Universal Data-Pull Simulator & Headcount Guard")
         st.caption("Jab operator sirf **Site Code** select karega, toh system kaise legal data inherit karega aur CLRA capacity check karega:")
         
@@ -491,7 +527,7 @@ def render():
                 """, unsafe_allow_html=True)
 
     # TAB 3: STATUTORY EXPIRY RADAR & CERTIFICATE ARCHIVE
-    elif selected_nav == tab_options[2]:
+    with tab_3:
         st.markdown("### 🛡️ Statutory License Expiry Radar & Compliance Status ('Kon Active Hai')")
         st.caption("CLRA Form XXI, WC Policies, Form V, aur DISH Factory Licenses ka live status tracker aur Stamped Copy Archive:")
         
@@ -675,7 +711,7 @@ def render():
                     st.rerun()
 
     # TAB 4: GROUP SUBSIDIARIES, CLIENTS & PO DIRECTORY
-    elif selected_nav == tab_options[3]:
+    with tab_4:
         st.markdown("### 🏢 Level 1 & 2: Group Entities, Clients & Client PO Directory")
         
         can_manage = has_permission("can_manage_master_licenses")
@@ -697,22 +733,13 @@ def render():
 
         st.caption("Aap yahan se kisi bhi company, client ya PO ko edit kar sakte hain ya galat ban gaya ho toh delete kar sakte hain:")
         
-        sub_opts = [
-            "🏢 1. Group Subsidiary Entities", 
-            "🤝 2. Principal Employers (Clients)", 
-            "📑 3. Client Work Orders & POs"
-        ]
-        
-        sub_param = st.query_params.get("sec")
-        if sub_param:
-            if sub_param in ["1", "entities"]: st.session_state["rad_dir_sec_prod"] = sub_opts[0]
-            elif sub_param in ["2", "clients"]: st.session_state["rad_dir_sec_prod"] = sub_opts[1]
-            elif sub_param in ["3", "pos"]: st.session_state["rad_dir_sec_prod"] = sub_opts[2]
+        sub_t1, sub_t2, sub_t3 = st.tabs([
+            "🏢 Group Subsidiary Entities",
+            "🤝 Principal Employers (Clients)",
+            "📑 Client Work Orders & POs",
+        ])
 
-        selected_sub4 = st.radio("Directory Section", sub_opts, horizontal=True, label_visibility="collapsed", key="rad_dir_sec_prod")
-        st.write("")
-        
-        if selected_sub4 == sub_opts[0]:
+        with sub_t1:
             st.markdown("#### 🏢 Group Subsidiaries Master (Companies & Brand Logos)")
             st.caption("Aap yahan se subsidiaries create kar sakte hain, existing companies ko edit kar sakte hain, aur har company ka official logo upload/update kar sakte hain:")
             
@@ -820,7 +847,7 @@ def render():
                         else:
                             st.error("Please enter Entity ID and Registered Name.")
 
-        elif selected_sub4 == sub_opts[1]:
+        with sub_t2:
             st.markdown("#### 🤝 Clients / Principal Employers (PE & Client Logos)")
             st.caption("Aap yahan se naye client add kar sakte hain, client details edit kar sakte hain, aur har client ka logo upload kar sakte hain:")
             
@@ -919,7 +946,7 @@ def render():
                         else:
                             st.error("Please enter Client ID and Legal Name.")
 
-        elif selected_sub4 == sub_opts[2]:
+        with sub_t3:
             st.markdown("#### 📑 Purchase Orders / Work Orders (PO)")
             po_col1, po_col2 = st.columns([1.2, 1])
             

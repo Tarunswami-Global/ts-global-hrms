@@ -46,5 +46,6 @@ $RECYCLE.BIN/
 ~$*.docx
 ~$*.xlsx
 
-# Local Codebase Backups
+# Local Codebase Backups & Sync Temp
 backup_*/
+.tmp.driveupload/
